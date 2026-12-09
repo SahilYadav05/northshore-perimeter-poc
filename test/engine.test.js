@@ -1,0 +1,152 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Engine } from '../src/engine/engine.js';
+import { normalize } from '../src/feed/normalize.js';
+import { loadRules } from '../src/config.js';
+import { fixtureSite, T0, envAlarmA, envAlarmB, envWeather, envTag, envHeartbeatA } from './fixtures.js';
+
+const site = fixtureSite();
+const s = (n) => T0 + n * 1000;
+const flushMicrotasks = () => new Promise((r) => setImmediate(r));
+
+function harness({ camera = null, rules = loadRules() } = {}) {
+  const latest = new Map();
+  const posts = [];
+  const cameras = camera && { request: async (zone) => ({ status: 'ok', camera: 'C?', zone, ...camera(zone) }) };
+  const engine = new Engine({
+    site, rules, cameras, runId: 't',
+    onIncident: (inc, detail) => { posts.push(structuredClone(inc)); latest.set(inc.incident_id, { ...structuredClone(inc), detail }); },
+  });
+  const feed = (...envs) => envs.forEach((e) => engine.handle(normalize(e, site)));
+  const all = () => [...latest.values()];
+  const facing = () => all().filter((i) => i.classification !== 'nuisance');
+  return { engine, feed, all, facing, posts };
+}
+
+test('a fast run of strong hits is an intrusion even when the camera sees nobody', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.03 }) });
+  h.feed(envWeather(s(0), 6, 20));
+  h.feed(envAlarmB(s(10), 'E-06', 0.80), envAlarmB(s(17), 'E-06', 0.88));
+  await flushMicrotasks();
+  assert.equal(h.facing()[0]?.classification, 'operator_review', 'two strong hits warn the operator straight away');
+  h.feed(envAlarmB(s(24), 'E-06', 0.76));
+  await flushMicrotasks();
+  const inc = h.facing()[0];
+  assert.equal(inc.classification, 'intrusion');
+  assert.equal(inc.cause, 'unknown');
+  assert.deepEqual(inc.zones, ['Z24']);
+  assert.equal(inc.alarm_ids.length, 3);
+  assert.match(inc.summary, /sees nobody/);
+});
+
+test('camera confirming a person on a burst sets the cause to person', async () => {
+  const h = harness({ camera: () => ({ label: 'person', confidence: 0.57 }) });
+  h.feed(envAlarmA(s(0), 12, 74), envAlarmA(s(8), 12, 86), envAlarmA(s(16), 12, 79));
+  await flushMicrotasks();
+  h.feed(envAlarmA(s(24), 12, 81));
+  await flushMicrotasks();
+  const inc = h.facing()[0];
+  assert.equal(inc.classification, 'intrusion');
+  assert.equal(inc.cause, 'person');
+  assert.equal(inc.camera.label, 'person');
+});
+
+test('wind gusts shaking several zones at once are held back as weather', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  h.feed(envWeather(s(0), 35, 58));
+  h.feed(envAlarmA(s(5), 10, 50), envAlarmA(s(6), 11, 55), envAlarmA(s(7), 12, 60), envAlarmA(s(8), 13, 45));
+  h.feed(envWeather(s(30), 35, 55));
+  await flushMicrotasks();
+  assert.equal(h.facing().length, 0);
+  assert.ok(h.all().every((i) => i.cause === 'weather'));
+});
+
+test('a strong hit where a guard tag is heard is put down to the patrol', async () => {
+  const h = harness({ camera: () => ({ label: 'person', confidence: 0.6 }) });
+  h.feed(envTag(s(0), 'G-01', 7), envAlarmA(s(5), 7, 45), envTag(s(15), 'G-01', 7), envWeather(s(30), 5, 10));
+  await flushMicrotasks();
+  assert.equal(h.facing().length, 0);
+  assert.equal(h.all()[0].cause, 'patrol');
+});
+
+test('an unexplained hit is checked on camera: animal is held back, person is raised', async () => {
+  const animal = harness({ camera: () => ({ label: 'animal', confidence: 0.85 }) });
+  animal.feed(envAlarmA(s(0), 15, 75), envWeather(s(15), 5, 10));
+  await flushMicrotasks();
+  assert.equal(animal.facing().length, 0);
+  assert.equal(animal.all()[0].cause, 'animal');
+
+  const person = harness({ camera: () => ({ label: 'person', confidence: 0.6 }) });
+  person.feed(envAlarmA(s(0), 15, 40), envWeather(s(15), 5, 10));
+  await flushMicrotasks();
+  assert.equal(person.facing()[0].classification, 'intrusion');
+  assert.equal(person.facing()[0].cause, 'person');
+});
+
+test('a single weak unexplained hit with nothing on camera is not raised', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.04 }) });
+  h.feed(envAlarmA(s(0), 30, 12), envWeather(s(15), 5, 10));
+  await flushMicrotasks();
+  assert.equal(h.facing().length, 0);
+  assert.equal(h.all()[0].cause, 'unknown');
+});
+
+test('a strong hit on a zone no camera covers goes to the operator for review', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.04 }) });
+  h.feed(envAlarmA(s(0), 9, 72), envWeather(s(15), 5, 10));
+  await flushMicrotasks();
+  const inc = h.facing()[0];
+  assert.equal(inc.classification, 'operator_review');
+  assert.match(inc.summary, /No camera covers Z09/);
+});
+
+test('an intrusion is never downgraded once raised', async () => {
+  const h = harness({ camera: () => ({ label: 'animal', confidence: 0.9 }) });
+  h.feed(envAlarmA(s(0), 12, 80), envAlarmA(s(7), 12, 85), envAlarmA(s(14), 12, 82));
+  await flushMicrotasks();
+  h.feed(envWeather(s(60), 5, 10));
+  await flushMicrotasks();
+  assert.ok(h.posts.filter((p) => p.zones[0] === 'Z12').at(-1).classification === 'intrusion');
+});
+
+test('a zone that stops responding is a sensor fault, updated when it recovers', () => {
+  const h = harness();
+  h.feed(envHeartbeatA(s(0), { 3: 'OK' }), envHeartbeatA(s(10), { 3: 'NO_RESP' }), envHeartbeatA(s(20), { 3: 'NO_RESP' }));
+  assert.equal(h.facing()[0].classification, 'sensor_fault');
+  assert.deepEqual(h.facing()[0].zones, ['Z03']);
+  h.feed(envHeartbeatA(s(400), { 3: 'OK' }));
+  assert.match(h.facing()[0].summary, /Recovered/);
+});
+
+test('a controller that goes silent is a sensor fault covering all its zones', () => {
+  const h = harness();
+  h.feed(envHeartbeatA(s(0), { 1: 'OK' }), envWeather(s(60), 5, 10));
+  const fault = h.facing()[0];
+  assert.equal(fault.classification, 'sensor_fault');
+  assert.equal(fault.zones.length, 24);
+});
+
+test('every alarm ends up in exactly one incident', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.04 }) });
+  h.feed(envWeather(s(0), 35, 58));
+  h.feed(envAlarmA(s(1), 12, 50), envAlarmA(s(2), 13, 50), envAlarmA(s(3), 14, 50));
+  h.feed(envAlarmA(s(40), 12, 80), envAlarmA(s(47), 12, 85), envAlarmA(s(54), 12, 82));
+  h.feed(envTag(s(60), 'G-02', 20), envAlarmB(s(62), 'E-02', 0.3));
+  h.feed(envWeather(s(400), 5, 10));
+  await flushMicrotasks();
+  h.engine.flush();
+  const ids = h.all().filter((i) => i.classification !== 'sensor_fault').flatMap((i) => i.alarm_ids);
+  assert.equal(ids.length, 7);
+  assert.equal(new Set(ids).size, 7);
+});
+
+test('zones on the always-escalate list reach the operator even in a gale', async () => {
+  const rules = loadRules();
+  rules.alwaysEscalate.zones = ['Z11'];
+  const h = harness({ rules, camera: () => ({ label: 'none', confidence: 0.05 }) });
+  h.feed(envWeather(s(0), 35, 58));
+  h.feed(envAlarmA(s(5), 10, 50), envAlarmA(s(6), 11, 30), envAlarmA(s(7), 12, 60));
+  h.feed(envWeather(s(30), 35, 55));
+  await flushMicrotasks();
+  assert.deepEqual(h.facing().map((i) => i.zones[0]), ['Z11']);
+});
