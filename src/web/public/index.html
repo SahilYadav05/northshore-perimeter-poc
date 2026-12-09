@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plant 2 Perimeter</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <strong>Northshore Plant 2</strong>
+      <span>Perimeter night watch</span>
+    </div>
+    <div class="clock">
+      <span id="clock">--:--:--</span>
+      <small id="date">waiting for feed</small>
+    </div>
+    <div class="bar-right">
+      <div class="chip" id="weather" title="Weather station, control room roof">--</div>
+      <div class="chip" id="feed"><i class="dot"></i><span>Connecting</span></div>
+      <button class="chip button" id="sound" aria-pressed="false" title="Sound an alert for new intrusions">Sound off</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="map-panel" aria-label="Fence map">
+      <svg id="map" role="img" aria-label="Plant 2 fence with zones, cameras and guards"></svg>
+      <div class="legend">
+        <span><i class="sw intrusion"></i>Intrusion</span>
+        <span><i class="sw review"></i>Check</span>
+        <span><i class="sw fault"></i>Sensor fault</span>
+        <span><i class="sw disabled"></i>Disabled</span>
+        <span><i class="sw guard"></i>Guard</span>
+        <span><i class="sw camera"></i>Camera</span>
+      </div>
+      <section class="held" aria-label="Alarms held back">
+        <div class="held-head">
+          <h2>Held back tonight</h2>
+          <span id="held-total" class="muted"></span>
+          <button class="link" id="held-toggle" aria-expanded="false">Show</button>
+        </div>
+        <div id="held-chips" class="held-chips"></div>
+        <ol id="held-list" class="held-list" hidden></ol>
+      </section>
+    </section>
+
+    <aside class="attention" aria-label="Alarms needing attention">
+      <div class="attention-head">
+        <h1>Needs attention <span id="attention-count" class="count">0</span></h1>
+      </div>
+      <ol id="attention" class="cards"></ol>
+      <p id="all-clear" class="all-clear">Nothing needs you right now. Alarms from wind, rain, animals and patrols are being held back below the map.</p>
+      <details class="handled">
+        <summary>Handled <span id="handled-count">0</span></summary>
+        <ol id="handled" class="cards compact"></ol>
+      </details>
+    </aside>
+  </main>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
