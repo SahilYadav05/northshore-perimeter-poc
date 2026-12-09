@@ -1,0 +1,84 @@
+// WebSocket client for the integration gateway.
+//
+// The gateway closes connections every ~45 s of wall time and /v1/stream
+// resumes "where the night is now", so we reconnect immediately and quietly.
+// Messages are de-duplicated on the gateway id in case a reconnect repeats one.
+import { EventEmitter } from 'node:events';
+import WebSocket from 'ws';
+
+export class GatewayClient extends EventEmitter {
+  /** @param {string} url full ws(s):// URL of the feed */
+  constructor(url, { maxRememberedIds = 20000, log = console } = {}) {
+    super();
+    this.url = url;
+    this.log = log;
+    this.seen = new Set();
+    this.seenOrder = [];
+    this.maxRememberedIds = maxRememberedIds;
+    this.backoffMs = 100;
+    this.connected = false;
+    this.stopped = false;
+    this.reconnects = 0;
+    this.lastMessageAt = 0;
+  }
+
+  start() {
+    this.stopped = false;
+    this.#connect();
+    return this;
+  }
+
+  stop() {
+    this.stopped = true;
+    this.ws?.terminate();
+  }
+
+  #connect() {
+    const ws = new WebSocket(this.url, { handshakeTimeout: 10000 });
+    this.ws = ws;
+
+    ws.on('open', () => {
+      this.connected = true;
+      this.backoffMs = 100;
+      this.emit('status', { connected: true, reconnects: this.reconnects });
+    });
+
+    ws.on('message', (data) => {
+      let envelope;
+      try {
+        envelope = JSON.parse(data.toString('utf8'));
+      } catch {
+        this.emit('malformed', data.toString('utf8').slice(0, 200));
+        return;
+      }
+      if (envelope?.id) {
+        if (this.seen.has(envelope.id)) return;
+        this.#remember(envelope.id);
+      }
+      this.lastMessageAt = Date.now();
+      this.emit('message', envelope);
+    });
+
+    ws.on('error', (err) => this.log.warn?.(`[gateway] ${err.message}`));
+
+    ws.on('close', (code) => {
+      this.connected = false;
+      this.emit('status', { connected: false, code, reconnects: this.reconnects });
+      if (this.stopped) return;
+      // A history replay ends with a normal close; the live stream never should.
+      if (code === 1000 && this.url.includes('/v1/history')) {
+        this.emit('end');
+        return;
+      }
+      this.reconnects++;
+      setTimeout(() => this.#connect(), this.backoffMs);
+      this.backoffMs = Math.min(this.backoffMs * 2, 3000);
+    });
+  }
+
+  #remember(id) {
+    this.seen.add(id);
+    this.seenOrder.push(id);
+    if (this.seenOrder.length > this.maxRememberedIds) this.seen.delete(this.seenOrder.shift());
+  }
+}
