@@ -84,7 +84,7 @@ async function main() {
     log,
     getState: () => ({
       site: { geojson: site.geojson, zoneIds: site.zoneIds, cameras: site.cameras },
-      rules: { timezoneOffset: rules.timezoneOffset },
+      rules: { timezoneOffset: rules.timezoneOffset, procedure: rules.procedure || {}, alwaysEscalate: rules.alwaysEscalate?.zones || [] },
       status: status(),
       incidents: [...engine.incidents.values()].map((x) => ({ ...x.public, detail: x.detail })),
     }),
