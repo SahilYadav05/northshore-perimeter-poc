@@ -1,0 +1,12 @@
+{
+  "name": "northshore-perimeter-poc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Proof of concept: tells the night operator which perimeter fence alarms are real.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {},
+  "license": "UNLICENSED"
+}

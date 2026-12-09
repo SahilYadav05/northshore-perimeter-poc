@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Local configuration (holds the private sandbox address; never commit)
+.env
+.env.*
+!.env.example
+
+# Recorded sandbox data and working notes stay local
+data/
+notes/
+
+# Logs and OS / editor noise
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
