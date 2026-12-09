@@ -1,0 +1,64 @@
+{
+  "_comment": "Site rules and tuning for Northshore Plant 2. Times are in feed (gateway) seconds. Levels are 0-100 for both controllers.",
+
+  "timezoneOffset": "+05:30",
+
+  "burst": {
+    "_comment": "A person cutting or climbing: several strong hits on one zone at a steady, fast rhythm.",
+    "minAlarms": 3,
+    "windowSec": 45,
+    "maxMedianGapSec": 15,
+    "minMedianLevel": 50
+  },
+
+  "earlyWarning": {
+    "_comment": "Two strong hits close together on one zone: tell the operator before the burst completes.",
+    "minAlarms": 2,
+    "windowSec": 20,
+    "minLevel": 60
+  },
+
+  "episode": {
+    "_comment": "Alarms on the same zone closer together than this belong to one incident.",
+    "gapSec": 120,
+    "settleSec": 8
+  },
+
+  "patrol": {
+    "_comment": "An alarm is put down to a patrol when a guard tag is heard in that zone (or a neighbour) around the same time.",
+    "sameZoneWindowSec": 60,
+    "adjacentZoneWindowSec": 30
+  },
+
+  "weather": {
+    "_comment": "Wind shakes several zones at once; heavy rain sets off weak alarms everywhere.",
+    "gustKmh": 35,
+    "simultaneousWindowSec": 10,
+    "minOtherZones": 2,
+    "rainMmH": 4,
+    "rainMaxLevel": 60
+  },
+
+  "camera": {
+    "readings": 4,
+    "shareForLabel": 0.5,
+    "pollIntervalMs": 300,
+    "timeoutMs": 15000
+  },
+
+  "review": {
+    "_comment": "Unexplained alarms the camera cannot account for go to the operator when they are strong or repeated.",
+    "singleAlarmLevel": 60,
+    "repeatCount": 2
+  },
+
+  "health": {
+    "heartbeatTimeoutSec": 35,
+    "disabledZoneAlarms": "nuisance"
+  },
+
+  "alwaysEscalate": {
+    "_comment": "Zones where any alarm reaches the operator regardless of weather or patrols. Filled in from the client's site rules.",
+    "zones": []
+  }
+}
