@@ -129,9 +129,15 @@ export class Engine {
     if (alarm.assigned) return;
     const zone = alarm.zone;
     if (this.rules.alwaysEscalate?.zones?.includes(zone)) {
+      // Site rule: no filtering here. Still work out the likely cause so the
+      // operator can judge it quickly.
       const ep = this.#episode(zone, 'threat', alarm.t);
       ep.forced = true;
-      this.#addAlarm(ep, alarm, `${zone} is on the always-escalate list`);
+      const patrol = explainPatrol(alarm, this.state, this.rules);
+      const weather = !patrol && explainWeather(alarm, this.state, this.rules);
+      // The latest alarm decides: one unexplained hit means we no longer claim a likely cause.
+      ep.likely = patrol ? { cause: 'patrol', reason: patrol } : weather ? { cause: 'weather', reason: weather } : null;
+      this.#addAlarm(ep, alarm, null);
       return;
     }
     if (this.state.zoneHealth.get(zone) === 'DISABLED') {
@@ -232,12 +238,20 @@ export class Engine {
     if (label === 'person') return { classification: 'intrusion', cause: 'person', why: camNote };
     if (label === 'animal' && !floor) return { classification: 'nuisance', cause: 'animal', why: camNote };
 
+    if (ep.forced && !ep.early) {
+      // Always shown, but say what it most likely is so the operator can judge it fast.
+      const rule = this.rules.alwaysEscalate.reason || `${ep.zone} is on the always-escalate list`;
+      const cause = label === 'animal' ? 'animal' : ep.likely?.cause ?? 'unknown';
+      const likely = label === 'animal' ? 'animal on camera' : ep.likely?.reason ?? 'no obvious cause';
+      return { classification: 'operator_review', cause, why: `${rule}. Likely: ${likely}. ${camNote}` };
+    }
+
     const maxLevel = Math.max(...ep.alarms.map((a) => a.level));
     const { singleAlarmLevel, repeatCount, repeatMinLevel = 0 } = this.rules.review;
     const meaningful = ep.alarms.filter((a) => a.level >= repeatMinLevel).length;
     const reasons = [];
     if (ep.early) reasons.push(ep.early.reason);
-    if (ep.forced) reasons.push(`${ep.zone} is on the always-escalate list`);
+    if (ep.forced) reasons.push(this.rules.alwaysEscalate.reason || `${ep.zone} is on the always-escalate list`);
     if (maxLevel >= singleAlarmLevel) reasons.push(`unexplained hit at level ${maxLevel}`);
     if (meaningful >= repeatCount) reasons.push(`${meaningful} unexplained hits at level ${repeatMinLevel}+`);
     if (floor || reasons.length) {

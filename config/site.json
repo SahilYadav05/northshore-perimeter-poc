@@ -61,7 +61,14 @@
   },
 
   "alwaysEscalate": {
-    "_comment": "Zones where any alarm reaches the operator regardless of weather or patrols. Filled in from the client's site rules.",
-    "zones": []
+    "_comment": "Zones where every alarm reaches the operator, with no filtering for weather, patrols or animals. Anil, 10 Dec: an insurer condition since the cut.",
+    "zones": ["Z19", "Z20", "Z21", "Z22", "Z23"],
+    "reason": "Tank-farm stretch: insurer requires every alarm here to be seen"
+  },
+
+  "procedure": {
+    "_comment": "What the operator is expected to do (Anil, 10 Dec). Shown on alerts.",
+    "check": "Radio the patrol pair or a gate guard to go and check.",
+    "serious": "Serious: call the shift supervisor, Anil Rao and the police."
   }
 }

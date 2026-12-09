@@ -156,6 +156,17 @@ test('every alarm ends up in exactly one incident', async () => {
   assert.equal(new Set(ids).size, 7);
 });
 
+test('tank-farm zones Z19-Z23 show every alarm, labelled with the likely cause', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  h.feed(envTag(s(0), 'G-03', 20), envAlarmB(s(5), 'E-02', 0.3), envWeather(s(30), 5, 10));
+  await flushMicrotasks();
+  const inc = h.facing()[0];
+  assert.equal(inc?.classification, 'operator_review');
+  assert.equal(inc.cause, 'patrol');
+  assert.deepEqual(inc.zones, ['Z20']);
+  assert.match(inc.detail.reason, /insurer/);
+});
+
 test('zones on the always-escalate list reach the operator even in a gale', async () => {
   const rules = loadRules();
   rules.alwaysEscalate.zones = ['Z11'];
