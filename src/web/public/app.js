@@ -126,6 +126,7 @@ function card(inc, compact) {
   top.append(left, el('div', 'card-time', `${inc.opened_at.slice(11, 19)} · ${n} ${inc.classification === 'sensor_fault' ? 'msgs' : n === 1 ? 'alarm' : 'alarms'}`));
 
   li.append(top, el('p', 'card-summary', inc.summary));
+  if (!compact) li.append(guardLine(inc.detail?.nearestGuard));
   if (inc.detail?.reason) li.append(el('p', 'card-why', `Why: ${inc.detail.reason}`));
 
   const actions = el('div', 'card-actions');
@@ -145,6 +146,12 @@ function card(inc, compact) {
   li.append(actions);
   li.addEventListener('mouseenter', () => { state.focus = inc.zones; renderMapState(); });
   return li;
+}
+
+function guardLine(g) {
+  if (!g) return el('p', 'card-guard none', 'No guard heard on the fence in the last 3 minutes.');
+  const where = g.zonesAway === 0 ? `at ${g.zone}` : `at ${g.zone}, ${g.zonesAway} zone${g.zonesAway === 1 ? '' : 's'} away`;
+  return el('p', 'card-guard', `Nearest guard: ${g.tag} ${where} (heard ${g.heardAt})`);
 }
 
 function renderHeld() {

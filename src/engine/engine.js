@@ -300,6 +300,7 @@ export class Engine {
       maxLevel: Math.max(...ep.alarms.map((a) => a.level)),
       alarmCount: ep.alarms.length,
       operatorFacing: OPERATOR_FACING.has(pub.classification),
+      nearestGuard: OPERATOR_FACING.has(pub.classification) ? this.#nearestGuard(ep.zone) : null,
     };
     ep.incident = { public: pub, detail };
     this.incidents.set(pub.incident_id, ep.incident);
@@ -358,6 +359,12 @@ export class Engine {
     }
   }
 
+  /** The guard the operator could radio first: closest known tag heard in the last 3 minutes. */
+  #nearestGuard(zone) {
+    const g = this.state.nearestGuard(zone, this.now, { knownTags: this.rules.patrol.knownTags });
+    return g && { tag: g.tag, zone: g.zone, zonesAway: g.zonesAway, heardAt: siteClock(g.t, this.offset) };
+  }
+
   #nextId() {
     this.seq += 1;
     return `inc-${this.runId}-${String(this.seq).padStart(4, '0')}`;
@@ -406,7 +413,7 @@ export class Engine {
         alarm_ids: [msg.id],
         summary: `Sensor fault: ${what} since ${since}. Fence there is not being watched.`,
       },
-      detail: { reason: what, bucket: 'fault', operatorFacing: true, since: toSiteIso(this.now, this.offset) },
+      detail: { reason: what, bucket: 'fault', operatorFacing: true, since: toSiteIso(this.now, this.offset), nearestGuard: this.#nearestGuard(zones[0]) },
     };
     this.faults.set(key, incident);
     this.incidents.set(incident.public.incident_id, incident);
