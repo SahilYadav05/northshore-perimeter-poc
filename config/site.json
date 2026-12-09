@@ -7,21 +7,21 @@
     "_comment": "A person cutting or climbing: several strong hits on one zone at a steady, fast rhythm.",
     "minAlarms": 3,
     "windowSec": 45,
-    "maxMedianGapSec": 15,
+    "maxGapSec": 12,
     "minMedianLevel": 50
   },
 
   "earlyWarning": {
     "_comment": "Two strong hits close together on one zone: tell the operator before the burst completes.",
     "minAlarms": 2,
-    "windowSec": 20,
+    "windowSec": 12,
     "minLevel": 60
   },
 
   "episode": {
     "_comment": "Alarms on the same zone closer together than this belong to one incident.",
     "gapSec": 120,
-    "settleSec": 8
+    "settleSec": 10
   },
 
   "patrol": {
@@ -49,7 +49,8 @@
   "review": {
     "_comment": "Unexplained alarms the camera cannot account for go to the operator when they are strong or repeated.",
     "singleAlarmLevel": 60,
-    "repeatCount": 2
+    "repeatCount": 2,
+    "repeatMinLevel": 25
   },
 
   "health": {
