@@ -25,11 +25,13 @@ export function findEarlyWarning(zoneAlarms, rules) {
 
 /** A guard's tag heard in this zone, or a neighbour, around the time of the alarm. */
 export function explainPatrol(alarm, state, rules) {
-  const { sameZoneWindowSec, adjacentZoneWindowSec } = rules.patrol;
-  const here = state.tagsNear(alarm.zone, alarm.t, sec(sameZoneWindowSec));
+  const { sameZoneWindowSec, adjacentZoneWindowSec, knownTags } = rules.patrol;
+  // Only tags the site has issued count; an unknown tag near an alarm explains nothing.
+  const known = (x) => !knownTags || knownTags.includes(x.tag);
+  const here = state.tagsNear(alarm.zone, alarm.t, sec(sameZoneWindowSec)).filter(known);
   if (here.length) return `patrol tag ${unique(here.map((x) => x.tag)).join(', ')} heard in ${alarm.zone}`;
   for (const n of state.site.neighbours.get(alarm.zone) || []) {
-    const near = state.tagsNear(n, alarm.t, sec(adjacentZoneWindowSec));
+    const near = state.tagsNear(n, alarm.t, sec(adjacentZoneWindowSec)).filter(known);
     if (near.length) return `patrol tag ${unique(near.map((x) => x.tag)).join(', ')} heard next door in ${n}`;
   }
   return null;

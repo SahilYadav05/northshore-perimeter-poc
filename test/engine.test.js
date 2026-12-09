@@ -69,6 +69,22 @@ test('a strong hit where a guard tag is heard is put down to the patrol', async 
   assert.equal(h.all()[0].cause, 'patrol');
 });
 
+test('a tag the site never issued does not explain an alarm', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  h.feed(envTag(s(0), 'G-99', 7), envAlarmA(s(5), 7, 70), envWeather(s(30), 5, 10));
+  await flushMicrotasks();
+  assert.equal(h.facing()[0]?.classification, 'operator_review');
+});
+
+test('alerts name the nearest guard heard on the fence', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  h.feed(envTag(s(0), 'G-02', 18), envTag(s(0), 'G-05', 30), envAlarmA(s(10), 12, 80), envAlarmA(s(17), 12, 85), envAlarmA(s(24), 12, 82));
+  await flushMicrotasks();
+  const guard = h.facing()[0].detail.nearestGuard;
+  assert.equal(guard.tag, 'G-02');
+  assert.equal(guard.zonesAway, 6);
+});
+
 test('an unexplained hit is checked on camera: animal is held back, person is raised', async () => {
   const animal = harness({ camera: () => ({ label: 'animal', confidence: 0.85 }) });
   animal.feed(envAlarmA(s(0), 15, 75), envWeather(s(15), 5, 10));

@@ -27,7 +27,9 @@
   "patrol": {
     "_comment": "An alarm is put down to a patrol when a guard tag is heard in that zone (or a neighbour) around the same time.",
     "sameZoneWindowSec": 60,
-    "adjacentZoneWindowSec": 30
+    "adjacentZoneWindowSec": 30,
+    "_knownTags": "Issued patrol tags (Anil, 10 Dec): guards G-01 to G-08, supervisor S-01. Any other tag never explains an alarm.",
+    "knownTags": ["G-01", "G-02", "G-03", "G-04", "G-05", "G-06", "G-07", "G-08", "S-01"]
   },
 
   "weather": {
