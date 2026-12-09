@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+node_modules
+data
+notes
+test
+tools
+.env
+.env.*
+*.log
