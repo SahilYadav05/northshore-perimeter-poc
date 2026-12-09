@@ -33,8 +33,16 @@ export class GatewayClient extends EventEmitter {
     this.ws?.terminate();
   }
 
+  /** Live stream resumes by itself; a history replay must be asked to resume from where we were. */
+  #currentUrl() {
+    if (!this.url.includes('/v1/history') || !this.lastGatewayTs) return this.url;
+    const u = new URL(this.url);
+    u.searchParams.set('from', this.lastGatewayTs);
+    return u.toString();
+  }
+
   #connect() {
-    const ws = new WebSocket(this.url, { handshakeTimeout: 10000 });
+    const ws = new WebSocket(this.#currentUrl(), { handshakeTimeout: 10000 });
     this.ws = ws;
 
     ws.on('open', () => {
@@ -55,6 +63,7 @@ export class GatewayClient extends EventEmitter {
         if (this.seen.has(envelope.id)) return;
         this.#remember(envelope.id);
       }
+      if (envelope?.gw_ts) this.lastGatewayTs = envelope.gw_ts;
       this.lastMessageAt = Date.now();
       this.emit('message', envelope);
     });
