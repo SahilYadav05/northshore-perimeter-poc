@@ -60,6 +60,7 @@ export class Engine {
   handle(e) {
     if (!Number.isFinite(e?.t)) return;
     if (this.resumePending) { this.resumedAt = e.t; this.resumePending = false; }
+    this.firstMessageAt ??= e.t;
     this.lastMessageId = e.id;
     this.counts.messages++;
     this.now = Math.max(this.now, e.t);
@@ -321,6 +322,7 @@ export class Engine {
     if (cam.state === 'pending') return 'Camera moving to look.';
     if (cam.state !== 'done' || !cam.result) return 'No camera reading.';
     const r = cam.result;
+    if (r.status === 'late') return `Camera ${r.camera ?? ''} answered too late to judge this alarm.`.replace('  ', ' ');
     if (r.status && r.status !== 'ok') return r.status === 'unavailable' ? 'Camera unavailable.' : `Camera ${r.camera ?? ''} gave no reading (${r.status}).`.replace('  ', ' ');
     if (r.label === 'none') return `Camera ${r.camera} sees nobody${ep.burst ? ', so check the fence in person' : ''}.`;
     if (r.label === 'uncertain') {
@@ -338,7 +340,16 @@ export class Engine {
     Promise.resolve(this.cameras.request(ep.zone, { priority }))
       .catch(() => ({ status: 'error' }))
       .then((result) => {
-        ep.camera = { state: 'done', result: result || { status: 'unavailable' }, at: this.now };
+        // A reading that comes back long after the zone's last alarm (a camera
+        // stuck behind a queue) shows the fence as it is now, not what caused the
+        // alarm, so it must not turn an old single hit into an intrusion. Bursts
+        // are intrusions anyway and keep any late reading.
+        const late = !ep.burst && this.now - ep.lastT > sec(this.rules.episode.gapSec);
+        ep.camera = {
+          state: 'done',
+          result: late ? { status: 'late', camera: result?.camera } : result || { status: 'unavailable' },
+          at: this.now,
+        };
         this.#evaluate(ep);
       });
   }
@@ -458,7 +469,6 @@ export class Engine {
   // ---------------------------------------------------------------- health
 
   #onHeartbeat(e) {
-    this.firstHeartbeatAt ??= e.t;
     this.state.lastHeartbeat.set(e.controller, { t: e.t, id: e.id });
     this.#resolveFault(`ctrl:${e.controller}`, e);
 
@@ -470,14 +480,14 @@ export class Engine {
   }
 
   #checkControllerSilence(now) {
-    // Once heartbeats are flowing, every controller on the site map must send
-    // them, including one that has been silent since the start of the night.
-    if (this.firstHeartbeatAt === undefined) return;
+    // Every controller on the site map must send heartbeats, including one that
+    // has been silent since the start of the night (or both of them are).
+    if (this.firstMessageAt === undefined) return;
     const limit = sec(this.rules.health.heartbeatTimeoutSec);
     const controllers = [...new Set(this.site.zoneIds.map((z) => this.site.zones.get(z).controller))];
     for (const controller of controllers) {
       const hb = this.state.lastHeartbeat.get(controller);
-      const since = Math.max(hb?.t ?? this.firstHeartbeatAt, this.resumedAt ?? -Infinity);
+      const since = Math.max(hb?.t ?? this.firstMessageAt, this.resumedAt ?? -Infinity);
       if (now - since > limit) {
         const zones = this.site.zoneIds.filter((z) => this.site.zones.get(z).controller === controller);
         const what = hb
