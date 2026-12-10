@@ -170,6 +170,41 @@ test('a controller that goes silent is a sensor fault covering all its zones', (
   assert.equal(fault.zones.length, 24);
 });
 
+test('a controller that never sends a heartbeat is a sensor fault, cleared when it starts', () => {
+  const h = harness();
+  for (let t = 0; t <= 80; t += 10) h.feed(envHeartbeatA(s(t), { 1: 'OK' })); // A healthy, B never heard
+  const faults = h.facing().filter((i) => i.classification === 'sensor_fault');
+  assert.equal(faults.length, 1);
+  assert.equal(faults[0].zones.length, 8, 'all of controller B\'s zones');
+  assert.match(faults[0].summary, /controller B has sent no heartbeat/);
+  assert.equal(faults[0].alarm_ids.length, 1);
+
+  h.feed(envHeartbeatB(s(90), { 'E-01': 'ok' }));
+  assert.match(h.all().find((i) => i.classification === 'sensor_fault').summary, /Recovered/);
+});
+
+test('an alarm regrouped from weather into a possible intrusion leaves an honest empty record', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  h.feed(envWeather(s(0), 40, 50));
+  h.feed(envAlarmA(s(1), 10, 60), envAlarmA(s(2), 11, 60), envAlarmA(s(3), 12, 60));
+  h.feed(envWeather(s(13.5), 40, 50)); // settles all three as wind
+  await flushMicrotasks();
+  const weatherZ12 = h.all().find((i) => i.zones[0] === 'Z12');
+  assert.equal(weatherZ12.cause, 'weather');
+
+  h.feed(envAlarmA(s(14), 12, 75)); // a second strong hit on Z12: early warning takes the first one with it
+  await flushMicrotasks();
+  h.engine.flush();
+  await flushMicrotasks();
+
+  const emptied = h.all().find((i) => i.incident_id === weatherZ12.incident_id);
+  assert.deepEqual(emptied.alarm_ids, []);
+  assert.match(emptied.summary, /regrouped into a possible intrusion/);
+  const ids = h.all().flatMap((i) => i.alarm_ids);
+  assert.equal(ids.length, new Set(ids).size, 'every alarm in exactly one incident');
+  assert.ok(h.facing().some((i) => i.zones[0] === 'Z12' && i.alarm_ids.length === 2));
+});
+
 test('a reconnect that skips feed time does not look like silent controllers', () => {
   const h = harness();
   h.feed(envHeartbeatA(s(0), { 1: 'OK' }), envHeartbeatB(s(0), { 'E-01': 'ok' }));
