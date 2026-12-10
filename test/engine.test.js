@@ -170,6 +170,30 @@ test('a controller that goes silent is a sensor fault covering all its zones', (
   assert.equal(fault.zones.length, 24);
 });
 
+test('both controllers silent from the start of the night are sensor faults', () => {
+  const h = harness();
+  for (let t = 0; t <= 180; t += 60) h.feed(envWeather(s(t), 5, 10)); // three minutes of weather, no heartbeats
+  const faults = h.facing().filter((i) => i.classification === 'sensor_fault');
+  assert.deepEqual(faults.map((f) => f.zones.length).sort((a, b) => a - b), [8, 24]);
+  assert.ok(faults.every((f) => /sent no heartbeat at all/.test(f.summary)));
+});
+
+test('a camera answer that comes long after a single hit does not make it an intrusion', async () => {
+  let answer;
+  const cameras = { request: (zone) => new Promise((r) => { answer = () => r({ status: 'ok', camera: 'C4', zone, label: 'person', confidence: 0.6, readings: 6 }); }) };
+  const posts = [];
+  const engine = new Engine({ site, rules: loadRules(), cameras, runId: 't', onIncident: (inc) => posts.push(structuredClone(inc)) });
+  const feed = (...envs) => envs.forEach((e) => engine.handle(normalize(e, site)));
+  feed(envHeartbeatA(s(0), { 1: 'OK' }), envHeartbeatB(s(0), { 'E-01': 'ok' }));
+  feed(envAlarmA(s(1), 12, 30), envWeather(s(15), 5, 10)); // single weak hit, camera requested
+  for (let t = 20; t <= 180; t += 10) feed(envHeartbeatA(s(t), { 1: 'OK' }), envHeartbeatB(s(t), { 'E-01': 'ok' }));
+  answer(); // "person", almost three feed minutes after the hit
+  await flushMicrotasks();
+  const z12 = posts.filter((p) => p.zones[0] === 'Z12').at(-1);
+  assert.equal(z12.classification, 'nuisance');
+  assert.ok(!posts.some((p) => p.classification === 'intrusion'));
+});
+
 test('a controller that never sends a heartbeat is a sensor fault, cleared when it starts', () => {
   const h = harness();
   for (let t = 0; t <= 80; t += 10) h.feed(envHeartbeatA(s(t), { 1: 'OK' })); // A healthy, B never heard
@@ -305,7 +329,9 @@ test('a zone added to the always-shown list while running applies to the next al
   h.engine.setRules(rules);
   h.feed(envAlarmA(s(300), 30, 12), envWeather(s(315), 5, 10));
   await flushMicrotasks();
-  assert.deepEqual(h.facing().map((i) => [i.zones[0], i.classification]), [['Z30', 'operator_review']]);
+  // (This synthetic feed has no controller heartbeats, so ignore the sensor faults that raises.)
+  const alarms = h.facing().filter((i) => i.classification !== 'sensor_fault');
+  assert.deepEqual(alarms.map((i) => [i.zones[0], i.classification]), [['Z30', 'operator_review']]);
 });
 
 test('zones on the always-escalate list reach the operator even in a gale', async () => {
