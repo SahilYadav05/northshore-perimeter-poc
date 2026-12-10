@@ -11,7 +11,8 @@ const state = {
   status: null,
   incidents: new Map(),
   offset: '+05:30',
-  acks: loadAcks(),
+  acks: loadAcks(),        // incident_id -> { classification, alarms } at the moment it was acknowledged
+  alwaysShown: [],         // zones where every alarm must be seen (insurer rule)
   focus: null,
   seen: new Set(),
   sound: false,
@@ -27,8 +28,9 @@ const initial = await fetch('/api/state').then((r) => r.json());
 state.site = initial.site;
 state.offset = initial.rules?.timezoneOffset || state.offset;
 state.procedure = initial.rules?.procedure || {};
+state.alwaysShown = initial.rules?.alwaysEscalate || [];
 state.status = initial.status;
-for (const inc of initial.incidents) { state.incidents.set(inc.incident_id, inc); state.seen.add(inc.incident_id); }
+for (const inc of initial.incidents) { state.incidents.set(inc.incident_id, inc); state.seen.add(inc.incident_id); reopenIfChanged(inc); }
 drawMap();
 render();
 
@@ -37,9 +39,7 @@ events.addEventListener('incident', (e) => {
   const inc = JSON.parse(e.data);
   const prev = state.incidents.get(inc.incident_id);
   state.incidents.set(inc.incident_id, inc);
-  // Re-alert if something the operator acknowledged has since escalated.
-  const ack = state.acks[inc.incident_id];
-  if (ack && RANK[inc.classification] > RANK[ack]) { delete state.acks[inc.incident_id]; saveAcks(); }
+  reopenIfChanged(inc);
   if (inc.classification === 'intrusion' && (!prev || prev.classification !== 'intrusion')) alertSound();
   scheduleRender();
 });
@@ -48,6 +48,7 @@ events.addEventListener('rules', (e) => {
   const rules = JSON.parse(e.data);
   state.offset = rules.timezoneOffset || state.offset;
   state.procedure = rules.procedure || {};
+  state.alwaysShown = rules.alwaysEscalate || [];
   scheduleRender();
 });
 events.onerror = () => setFeed(false, 'View reconnecting');
@@ -149,7 +150,7 @@ function card(inc, compact) {
   if (!compact) {
     const ack = el('button', 'primary', 'Acknowledge');
     ack.addEventListener('click', () => {
-      state.acks[inc.incident_id] = inc.classification;
+      state.acks[inc.incident_id] = { classification: inc.classification, alarms: inc.alarm_ids.length };
       state.seen.add(inc.incident_id);
       saveAcks();
       scheduleRender();
@@ -395,8 +396,29 @@ function el(tag, cls = '', content) {
   return n;
 }
 
+/**
+ * Bring an acknowledged card back to "Needs attention" if it has escalated, or
+ * if a new alarm has joined it on a zone where every alarm must be seen.
+ */
+function reopenIfChanged(inc) {
+  const ack = state.acks[inc.incident_id];
+  if (!ack) return;
+  const escalated = RANK[inc.classification] > RANK[ack.classification];
+  const newAlarm = inc.zones.some((z) => state.alwaysShown.includes(z)) && inc.alarm_ids.length > ack.alarms;
+  if (escalated || newAlarm) {
+    delete state.acks[inc.incident_id];
+    state.seen.delete(inc.incident_id);
+    saveAcks();
+  }
+}
+
 function loadAcks() {
-  try { return JSON.parse(localStorage.getItem('northshore.acks') || '{}'); } catch { return {}; }
+  try {
+    const saved = JSON.parse(localStorage.getItem('northshore.acks') || '{}');
+    // Older entries were just the classification: keep them, without an alarm count.
+    for (const [id, a] of Object.entries(saved)) if (typeof a === 'string') saved[id] = { classification: a, alarms: Number.MAX_SAFE_INTEGER };
+    return saved;
+  } catch { return {}; }
 }
 function saveAcks() {
   try { localStorage.setItem('northshore.acks', JSON.stringify(state.acks)); } catch { /* private mode */ }
