@@ -86,6 +86,21 @@ export class Engine {
     for (const [key, ep] of this.episodes) this.#close(key, ep);
   }
 
+  /**
+   * Send every incident with unsent changes now, ignoring the update throttle.
+   * Feed time only moves when messages arrive, so when the feed goes quiet
+   * (end of the night, or an outage) this makes sure the last alarm lists go out.
+   */
+  sendPending() {
+    for (const ep of this.episodes.values()) {
+      if (ep.dirty && ep.incident) {
+        ep.incident.public.updated_at = toSiteIso(this.now, this.offset);
+        ep.incident.detail.alarmCount = ep.alarms.length;
+        this.#post(ep.incident, ep);
+      }
+    }
+  }
+
   snapshot() {
     return {
       now: this.now,

@@ -92,6 +92,11 @@ async function main() {
   await web.listen(settings.port);
   setInterval(() => web.broadcast('status', status()), 1000);
 
+  // If the feed goes quiet (end of the night, outage), send any held-back incident updates.
+  setInterval(() => {
+    if (Date.now() - gateway.lastMessageAt > 5000) engine.sendPending();
+  }, 2000);
+
   gateway.start();
   log.info(`[feed] connecting to ${settings.feedPath}`);
 
