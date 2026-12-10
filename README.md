@@ -90,4 +90,4 @@ Acknowledgements are stored in the current browser, so another screen will not s
 
 I worked through the site requirements with Anil and reviewed the changes before merging them. I used Claude Code as a coding assistant for the feed parsers, replay scripts, alarm logic, and tests. 
 
-One bug I caught in replay was in the camera vote. The first version used four readings and picked “person” in a tie. The tests passed because they covered clear votes. Across two replay nights, two monkey alarms ended up as intrusions, and I traced that back to the tie-break. The camera now takes up to six readings and sends a close person-versus-animal vote to the operator as a check. There’s a test for that case now.
+One place Claude got it wrong was the camera vote. Its first version used four readings and picked “person” in a tie. The tests passed because they covered clear votes. Across two replay nights, two monkey alarms ended up as intrusions, and I traced that back to the tie-break. The camera now takes up to six readings and sends a close person-versus-animal vote to the operator as a check. There’s a test for that case now.
