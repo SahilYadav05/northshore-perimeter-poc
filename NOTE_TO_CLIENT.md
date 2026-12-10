@@ -7,16 +7,16 @@
 
 It reads every fence alarm, weather reading and patrol tag, decides which alarms your night operator needs to see, and turns the nearest camera to check. His screen shows the fence with only those alarms. Each one says why it was raised, names the nearest guard and gate, and gives your steps: radio the patrol pair or a gate guard, and for anything serious call the supervisor, you and the police. Every other alarm is still recorded with its cause.
 
-As you asked, alarms from your patrol, the wind and the monkeys are held back only when the cause is clear. Only your issued tags (G-01 to G-08, S-01) count as the patrol. A cutting or climbing pattern is always raised, even in a gale or with a guard nearby.
+As you asked, alarms from the wind and the monkeys are held back when the cause is clear. For your patrol, we have assumed that one of your issued tags (G-01 to G-08, S-01) heard in that zone or next door at the time is enough to be sure it is them. Please tell us if you need more than that. A cutting or climbing pattern is always raised, even in a gale or with a guard nearby.
 
 **On your seven recorded nights, 1–7 December:**
-- **Both real incidents were raised within 8 seconds of the first strong hit:** the cut at zone 24 on 2 December and the person at zone 12 on 6 December, in 60 km/h gusts.
+- **Both real incidents reached the operator within 8 seconds of the first strong hit, and were marked as intrusions within 16 seconds:** the cut at zone 24 on the night of 2 December and the person at zone 12 on the night of 6 December, in 60 km/h gusts.
 - **No false intrusions.** 1,020 of 1,150 alarms never reached the operator.
 - **Outside zones 19–23 he saw only 6 cards in seven nights:** the two intrusions, the zone 3 sensor fault on 1 December, and three monkey-zone alarms where the camera could not tell, shown to be on the safe side.
 
 ## Your insurer's condition
 
-Every alarm on zones 19–23 reaches the operator unfiltered. That added **6–14 alerts on a normal night and 39 on the rain night**. Each is labelled with its likely cause, for example "probably a guard on patrol", so routine ones clear in seconds. It may be worth asking the insurer whether labelled patrol and weather alarms there could be shown at lower priority.
+Every alarm on zones 19–23 reaches the operator unfiltered. That added **6–14 alert cards on a normal night, and 39 cards covering 44 alarms on the rain night of 5 December**. Each is labelled with its likely cause, for example "probably a guard on patrol", so routine ones clear in seconds. It may be worth asking the insurer whether labelled patrol and weather alarms there could be shown at lower priority.
 
 ## What is real and what is mocked
 
