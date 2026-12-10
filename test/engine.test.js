@@ -160,6 +160,20 @@ test('a controller that goes silent is a sensor fault covering all its zones', (
   assert.equal(fault.zones.length, 24);
 });
 
+test('throttled updates are sent when the feed goes quiet', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  h.feed(envWeather(s(0), 35, 58));
+  h.feed(envAlarmA(s(1), 12, 50), envAlarmA(s(2), 13, 50), envAlarmA(s(3), 14, 50));
+  h.feed(envWeather(s(15), 35, 58));
+  h.feed(envAlarmA(s(20), 12, 50), envAlarmA(s(21), 13, 50), envAlarmA(s(22), 14, 50));
+  h.feed(envWeather(s(33), 35, 58)); // settles the second gust, inside the 30 s throttle
+  await flushMicrotasks();
+  const lastPosted = () => h.posts.filter((p) => p.zones[0] === 'Z12').at(-1).alarm_ids.length;
+  assert.equal(lastPosted(), 1, 'second alarm is held back by the throttle');
+  h.engine.sendPending();
+  assert.equal(lastPosted(), 2);
+});
+
 test('every alarm ends up in exactly one incident', async () => {
   const h = harness({ camera: () => ({ label: 'none', confidence: 0.04 }) });
   h.feed(envWeather(s(0), 35, 58));
