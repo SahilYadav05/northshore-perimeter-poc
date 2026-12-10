@@ -144,12 +144,34 @@ test('a zone that stops responding is a sensor fault, updated when it recovers',
   assert.match(h.facing()[0].summary, /Recovered/);
 });
 
+test('an alarm from a zone disabled for maintenance is shown as a check', () => {
+  const h = harness();
+  h.feed(envHeartbeatA(s(0), { 5: 'DISABLED' }), envAlarmA(s(5), 5, 30), envWeather(s(30), 5, 10));
+  const inc = h.facing()[0];
+  assert.equal(inc?.classification, 'operator_review');
+  assert.match(inc.summary, /disabled for maintenance/);
+});
+
 test('a controller that goes silent is a sensor fault covering all its zones', () => {
   const h = harness();
   h.feed(envHeartbeatA(s(0), { 1: 'OK' }), envWeather(s(60), 5, 10));
   const fault = h.facing()[0];
   assert.equal(fault.classification, 'sensor_fault');
   assert.equal(fault.zones.length, 24);
+});
+
+test('throttled updates are sent when the feed goes quiet', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  h.feed(envWeather(s(0), 35, 58));
+  h.feed(envAlarmA(s(1), 12, 50), envAlarmA(s(2), 13, 50), envAlarmA(s(3), 14, 50));
+  h.feed(envWeather(s(15), 35, 58));
+  h.feed(envAlarmA(s(20), 12, 50), envAlarmA(s(21), 13, 50), envAlarmA(s(22), 14, 50));
+  h.feed(envWeather(s(33), 35, 58)); // settles the second gust, inside the 30 s throttle
+  await flushMicrotasks();
+  const lastPosted = () => h.posts.filter((p) => p.zones[0] === 'Z12').at(-1).alarm_ids.length;
+  assert.equal(lastPosted(), 1, 'second alarm is held back by the throttle');
+  h.engine.sendPending();
+  assert.equal(lastPosted(), 2);
 });
 
 test('every alarm ends up in exactly one incident', async () => {
@@ -175,6 +197,23 @@ test('tank-farm zones Z19-Z23 show every alarm, labelled with the likely cause',
   assert.equal(inc.cause, 'patrol');
   assert.deepEqual(inc.zones, ['Z20']);
   assert.match(inc.detail.reason, /insurer/);
+});
+
+test('a guard on camera in a tank-farm zone is a check, not an intrusion', async () => {
+  const h = harness({ camera: () => ({ label: 'person', confidence: 0.6 }) });
+  h.feed(envTag(s(0), 'G-01', 22), envAlarmB(s(5), 'E-04', 0.4), envTag(s(15), 'G-01', 22), envWeather(s(30), 5, 10));
+  await flushMicrotasks();
+  const inc = h.facing()[0];
+  assert.equal(inc.classification, 'operator_review');
+  assert.equal(inc.cause, 'patrol');
+  assert.match(inc.detail.reason, /probably the guard/);
+});
+
+test('a person on camera in a tank-farm zone with no guard nearby is an intrusion', async () => {
+  const h = harness({ camera: () => ({ label: 'person', confidence: 0.6 }) });
+  h.feed(envAlarmB(s(5), 'E-04', 0.4), envWeather(s(30), 5, 10));
+  await flushMicrotasks();
+  assert.equal(h.facing()[0].classification, 'intrusion');
 });
 
 test('zones on the always-escalate list reach the operator even in a gale', async () => {
