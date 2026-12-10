@@ -67,7 +67,10 @@ async function main() {
     }
     engine.handle(event);
   });
-  gateway.on('status', (s) => { connection = s; });
+  gateway.on('status', (s) => {
+    connection = s;
+    if (s.connected && s.reconnects > 0) engine.feedResumed();
+  });
   gateway.on('end', () => { log.info('[feed] replay finished'); engine.flush(); });
 
   const status = () => ({

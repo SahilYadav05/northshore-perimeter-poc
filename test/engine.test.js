@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Engine } from '../src/engine/engine.js';
 import { normalize } from '../src/feed/normalize.js';
 import { loadRules } from '../src/config.js';
-import { fixtureSite, T0, envAlarmA, envAlarmB, envWeather, envTag, envHeartbeatA } from './fixtures.js';
+import { fixtureSite, T0, envAlarmA, envAlarmB, envWeather, envTag, envHeartbeatA, envHeartbeatB } from './fixtures.js';
 
 const site = fixtureSite();
 const s = (n) => T0 + n * 1000;
@@ -168,6 +168,20 @@ test('a controller that goes silent is a sensor fault covering all its zones', (
   const fault = h.facing()[0];
   assert.equal(fault.classification, 'sensor_fault');
   assert.equal(fault.zones.length, 24);
+});
+
+test('a reconnect that skips feed time does not look like silent controllers', () => {
+  const h = harness();
+  h.feed(envHeartbeatA(s(0), { 1: 'OK' }), envHeartbeatB(s(0), { 'E-01': 'ok' }));
+  h.engine.feedResumed(); // the live stream resumes 60 s later in feed time
+  h.feed(envWeather(s(60), 5, 10));
+  assert.equal(h.facing().length, 0, 'no false sensor fault from the gap');
+
+  // A controller that really stays silent is still caught after the timeout.
+  h.feed(envHeartbeatA(s(70), { 1: 'OK' }), envWeather(s(100), 5, 10));
+  const faults = h.facing().filter((i) => i.classification === 'sensor_fault');
+  assert.equal(faults.length, 1);
+  assert.match(faults[0].summary, /controller B/);
 });
 
 test('throttled updates are sent when the feed goes quiet', async () => {
