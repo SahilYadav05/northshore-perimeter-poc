@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t northshore-poc:ci .
+      - name: Start-up smoke test
+        # No sandbox is reachable from CI: check the container starts and keeps
+        # retrying the site plan rather than crashing.
+        run: |
+          docker run -d --name poc -p 8080:8080 \
+            -e SANDBOX_URL=http://127.0.0.1:9 \
+            -e INCIDENT_SINK_URL=http://127.0.0.1:9/sink/incidents \
+            -e PORT=8080 northshore-poc:ci
+          sleep 5
+          test "$(docker inspect -f '{{.State.Running}}' poc)" = "true"
+          docker logs poc
