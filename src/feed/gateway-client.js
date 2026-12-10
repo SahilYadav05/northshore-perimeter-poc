@@ -12,8 +12,9 @@ export class GatewayClient extends EventEmitter {
     super();
     this.url = url;
     this.log = log;
-    // A connection that stays open but delivers nothing (no messages, no pings)
-    // is dropped and reopened, so a stalled socket cannot silently end the night.
+    // A connection that stays open but delivers no feed messages is dropped and
+    // reopened, so a stalled socket cannot silently end the night. Pings alone
+    // do not count: a gateway that keeps pinging but sends no site data is stalled too.
     this.staleMs = staleMs;
     this.lastActivityAt = 0;
     this.seen = new Set();
@@ -65,8 +66,6 @@ export class GatewayClient extends EventEmitter {
       this.backoffMs = 100;
       this.emit('status', { connected: true, reconnects: this.reconnects });
     });
-
-    ws.on('ping', () => { this.lastActivityAt = Date.now(); });
 
     ws.on('message', (data) => {
       this.lastActivityAt = Date.now();

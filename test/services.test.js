@@ -109,6 +109,25 @@ test('sink retries a busy 429 but gives up at once on a rejected payload', async
   assert.equal(sink.stats.failed, 1);
 });
 
+test('gateway client also reconnects when the gateway only pings and sends no site data', async () => {
+  const server = new WebSocketServer({ port: 0 });
+  await once(server, 'listening');
+  let connections = 0;
+  const pingers = [];
+  server.on('connection', (ws) => { connections++; pingers.push(setInterval(() => ws.ping(), 20)); });
+  const client = new GatewayClient(`ws://127.0.0.1:${server.address().port}/v1/stream`, { staleMs: 150, log: {} });
+  client.start();
+  try {
+    for (let i = 0; i < 60 && connections < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(connections >= 2, `expected a reconnect despite pings, saw ${connections} connection(s)`);
+  } finally {
+    client.stop();
+    pingers.forEach(clearInterval);
+    for (const ws of server.clients) ws.terminate();
+    server.close();
+  }
+});
+
 test('gateway client reconnects when an open connection goes silent', async () => {
   const server = new WebSocketServer({ port: 0 });
   await once(server, 'listening');
