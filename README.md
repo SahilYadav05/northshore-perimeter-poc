@@ -104,7 +104,24 @@ Seven recorded nights (1–7 December) were replayed and studied before any rule
 
 ## Results on the recorded nights
 
-_Final figures from whole-night rehearsals (live cameras, final code) are being added._
+Each night, 22:00–04:00 on 1–7 December, was replayed through the final code from `/v1/history` at 20× with the live cameras (`tools/rehearse.mjs`).
+
+| Night | Alarms | Shown to operator (Z19–Z23 insurer rule) | Held back | Other cards |
+|---|---|---|---|---|
+| 1 Dec | 83 | 11 (11) | 72 | Z03 sensor fault, raised 03:12, cleared 03:18 |
+| 2 Dec | 75 | 20 (9) | 55 | **Z24 intrusion**, person on C7; Z14 camera unsure |
+| 3 Dec | 85 | 6 (6) | 79 | – |
+| 4 Dec (gale) | 255 | 15 (15) | 240 | – |
+| 5 Dec (rain) | 246 | 49 (44) | 197 | Z15 strong hits, camera sees nobody |
+| 6 Dec (gale) | 309 | 14 (9) | 295 | **Z12 intrusion**, person on C4 |
+| 7 Dec | 97 | 15 (11) | 82 | Z16 strong hits, camera sees nobody |
+| **Total** | **1,150** | **130 (105)** | **1,020** | |
+
+- **Both intrusions were raised as intrusions**, 7 s (Z24) and 8 s (Z12) after the first strong hit. Z12 was in 60 km/h gusts.
+- **No false intrusions** on any night.
+- Outside the insurer's zones, **97.6 % of alarms were held back**. Only the two intrusions, the sensor fault and three tree-line episodes reached the operator. In the three tree-line cases the camera could not see or could not tell, so they were shown as checks rather than assumed to be monkeys.
+- The insurer rule accounts for most of what the operator sees: 6–15 alarms on a normal night and 44 on the rain night.
+- "Shown to operator" counts alarms. Several alarms in one zone become one card.
 
 ## Project layout
 

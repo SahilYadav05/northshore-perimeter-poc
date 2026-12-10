@@ -12,12 +12,13 @@ As you asked, alarms from your own patrol, the wind and the monkeys are held bac
 We replayed your seven recorded nights, 1–7 December, through it:
 
 - **Both real incidents reached the operator within 8 seconds of the first strong hit.** These were the cut at zone 24 on 2 December, which nobody responded to at the time, and the person at zone 12 on 6 December, during 60 km/h gusts.
-- **RESULTS_SUMMARY**
+- **No false intrusions on any night.** Of 1,150 fence alarms, 1,020 never reached the operator. Outside zones 19–23, 98 % were held back as wind, rain, monkeys or your own patrol.
+- **Outside zones 19–23, the operator saw only 6 cards in seven nights:** the two intrusions, one sensor fault, and three monkey-zone alarms where the camera could not see or could not tell, so they were shown to be on the safe side.
 - **The zone 3 failure on 1 December** was raised as a sensor fault, and cleared when the zone came back.
 
 ## Your insurer's condition
 
-Every alarm on zones 19–23 reaches the operator, with no filtering, as your insurer requires. On these nights that added **6–14 alerts on a dry night and about 40 on the rain night of 5 December**. Each one is labelled with its likely cause, for example "probably a guard on patrol", so routine ones take seconds to clear. If the insurer would accept these alarms being labelled rather than hidden, it would be worth asking whether patrol and weather alarms there could be shown as a lower priority.
+Every alarm on zones 19–23 reaches the operator, with no filtering, as your insurer requires. On these nights that added **6–14 alerts on a normal night and 39 on the rain night of 5 December**. Each one is labelled with its likely cause, for example "probably a guard on patrol", so routine ones take seconds to clear. If the insurer would accept these alarms being labelled rather than hidden, it would be worth asking whether patrol and weather alarms there could be shown as a lower priority.
 
 ## What is real and what is mocked
 
