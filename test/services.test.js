@@ -62,6 +62,24 @@ test('camera service waits out BUSY, takes several readings and reports the majo
   assert.equal(res.readings, 4);
 });
 
+test('camera service skips readings timestamped before the alarm', async () => {
+  const alarmAt = Date.parse('2026-12-07T00:50:10+05:30');
+  const old = new Date(alarmAt - 91000).toISOString();
+  let i = 0;
+  const fetchImpl = async (url) => {
+    const json = (status, body) => ({ status, ok: status < 300, json: async () => body });
+    if (url.endsWith('/look')) return json(202, { eta_s: 0 });
+    i++;
+    // Three stale "person" frames from 91 s before the alarm, then fresh empty ones.
+    const ts = i <= 3 ? `${old.slice(0, 18)}${i}Z` : new Date(alarmAt + i * 1000).toISOString();
+    return json(200, { cam: 'C5', zone: 'Z15', label: i <= 3 ? 'person' : 'none', confidence: i <= 3 ? 0.9 : 0.05, ts });
+  };
+  const svc = new CameraService({ baseUrl: 'http://sandbox', site: fixtureSite(), rules, fetchImpl, log: {} });
+  const res = await svc.request('Z15', { notBefore: alarmAt - 5000 });
+  assert.equal(res.label, 'none');
+  assert.equal(res.counts.person, undefined, 'old frames are not counted');
+});
+
 test('camera service re-points when the camera reports another zone', async () => {
   const api = fakeCameraApi({ readings: [['person', 0.6]], busyFirst: 0, wrongZoneFirst: 1 });
   const svc = new CameraService({ baseUrl: 'http://sandbox', site: fixtureSite(), rules, fetchImpl: api.fetchImpl, log: {} });

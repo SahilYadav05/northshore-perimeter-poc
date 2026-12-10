@@ -194,6 +194,32 @@ test('a camera answer that comes long after a single hit does not make it an int
   assert.ok(!posts.some((p) => p.classification === 'intrusion'));
 });
 
+test('a controller fault never claims an alarm as its evidence', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  for (let t = 0; t <= 30; t += 10) h.feed(envHeartbeatA(s(t), { 1: 'OK' })); // B never heard
+  h.feed(envAlarmA(s(36), 1, 30)); // this alarm is the message that trips B's timeout
+  h.feed(envWeather(s(50), 5, 10));
+  await flushMicrotasks();
+  const fault = h.all().find((i) => i.classification === 'sensor_fault');
+  assert.ok(fault, 'controller B is flagged');
+  const alarmId = h.all().find((i) => i.zones[0] === 'Z01' && i.classification !== 'sensor_fault').alarm_ids[0];
+  assert.ok(!fault.alarm_ids.includes(alarmId));
+});
+
+test('every incident update carries a higher version than the one before', async () => {
+  const versions = [];
+  const engine = new Engine({ site, rules: loadRules(), runId: 't', cameras: { request: async (zone) => ({ status: 'ok', camera: 'C?', zone, label: 'none', confidence: 0.05 }) },
+    onIncident: (inc, detail) => versions.push([inc.incident_id, inc.updated_at, inc.alarm_ids.length, detail.version]) });
+  const feed = (...envs) => envs.forEach((e) => engine.handle(normalize(e, site)));
+  feed(envWeather(s(0), 35, 58));
+  feed(envAlarmA(s(1), 12, 50), envAlarmA(s(2), 13, 50), envAlarmA(s(3), 14, 50), envWeather(s(15), 35, 58));
+  feed(envAlarmA(s(20), 12, 50), envAlarmA(s(21), 13, 50), envAlarmA(s(22), 14, 50), envWeather(s(33), 35, 58));
+  await flushMicrotasks();
+  engine.sendPending();
+  const v = versions.map((x) => x[3]);
+  assert.ok(v.every((x, i) => i === 0 || x > v[i - 1]), `versions must increase: ${v}`);
+});
+
 test('a controller that never sends a heartbeat is a sensor fault, cleared when it starts', () => {
   const h = harness();
   for (let t = 0; t <= 80; t += 10) h.feed(envHeartbeatA(s(t), { 1: 'OK' })); // A healthy, B never heard

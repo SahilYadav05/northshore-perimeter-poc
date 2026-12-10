@@ -67,15 +67,13 @@ async function resync() {
   state.offset = latest.rules?.timezoneOffset || state.offset;
   state.procedure = latest.rules?.procedure || {};
   state.alwaysShown = latest.rules?.alwaysEscalate || [];
-  // Take every incident as the server has it now. A class can change without the
-  // time or alarm count changing (a camera answer in the same feed second), so
-  // nothing is skipped as "unchanged". Only a version the page already has that
-  // is newer (a live update that overtook this request) is kept.
+  // Take every incident as the server has it now, except where the page already
+  // holds a newer version (a live update that overtook this request). Versions
+  // are numbered by the server: time alone cannot order them, since a class or
+  // alarm list can change within the same feed second.
   for (const inc of latest.incidents) {
     const prev = state.incidents.get(inc.incident_id);
-    const prevIsNewer = prev && (prev.updated_at > inc.updated_at
-      || (prev.updated_at === inc.updated_at && RANK[prev.classification] > RANK[inc.classification]));
-    if (prevIsNewer) continue;
+    if ((prev?.detail?.version ?? -1) > (inc.detail?.version ?? -1)) continue;
     state.incidents.set(inc.incident_id, inc);
     reopenIfChanged(inc);
     if (inc.classification === 'intrusion' && (!prev || prev.classification !== 'intrusion')) alertSound();

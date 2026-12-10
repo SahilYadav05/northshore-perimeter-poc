@@ -22,7 +22,11 @@ export class CameraService {
   setRules(rules) { this.rules = rules.camera; }
 
   /** @returns {Promise<object|null>} majority reading, or null when no camera covers the zone */
-  request(zone, { priority = 1 } = {}) {
+  /**
+   * @param {object} [o]
+   * @param {number} [o.notBefore] feed-time ms: readings timestamped earlier are old footage and are skipped
+   */
+  request(zone, { priority = 1, notBefore = -Infinity } = {}) {
     const candidates = (this.site.camerasByZone.get(zone) || []).map((id) => this.cameras.get(id)).filter(Boolean);
     if (!candidates.length) return Promise.resolve(null);
     const cam = candidates.find((c) => !c.running) || candidates[0];
@@ -34,7 +38,7 @@ export class CameraService {
     }
 
     let resolve;
-    const job = { zone, priority, promise: new Promise((r) => { resolve = r; }), resolve };
+    const job = { zone, priority, notBefore, promise: new Promise((r) => { resolve = r; }), resolve };
     cam.queue.push(job);
     cam.queue.sort((a, b) => b.priority - a.priority);
     this.#pump(cam);
@@ -53,7 +57,7 @@ export class CameraService {
     cam.running = job;
     let result;
     try {
-      result = await this.#look(cam, job.zone);
+      result = await this.#look(cam, job.zone, job.notBefore);
     } catch (err) {
       this.log.warn?.(`[camera ${cam.id}] ${err.message}`);
       result = { status: 'error', camera: cam.id, zone: job.zone };
@@ -63,7 +67,7 @@ export class CameraService {
     this.#pump(cam);
   }
 
-  async #look(cam, zone) {
+  async #look(cam, zone, notBefore = -Infinity) {
     const deadline = Date.now() + this.rules.timeoutMs;
     const pointed = await this.#point(cam, zone, deadline);
     if (pointed !== 'ok') return { status: pointed, camera: cam.id, zone };
@@ -83,6 +87,7 @@ export class CameraService {
       }
       if (seenTs.has(d.ts)) continue;
       seenTs.add(d.ts);
+      if (Date.parse(d.ts) < notBefore) continue; // footage from before the alarm says nothing about it
       readings.push(d);
       cam.lastReading = { zone: d.zone, label: d.label, confidence: d.confidence, ts: d.ts };
     }
