@@ -3,6 +3,7 @@
 
 const SVG = 'http://www.w3.org/2000/svg';
 const RANK = { intrusion: 3, sensor_fault: 2, operator_review: 1, nuisance: 0 };
+const STALE_FEED_MS = 20000; // controllers send heartbeats every 10 s, so 20 s of nothing means the feed has stalled
 const LABEL = { intrusion: 'Intrusion', operator_review: 'Check', sensor_fault: 'Sensor fault' };
 const CAUSE = { weather: 'Weather', patrol: 'Patrol', animal: 'Animals', unknown: 'Unexplained weak hits', person: 'Person', tamper: 'Tamper' };
 
@@ -53,6 +54,31 @@ events.addEventListener('rules', (e) => {
 });
 events.onerror = () => setFeed(false, 'View reconnecting');
 
+// Events sent while the page was disconnected are not replayed, so after every
+// reconnect load the server's current incidents and merge in what was missed.
+let streamOpened = false;
+events.onopen = () => {
+  if (streamOpened) resync();
+  streamOpened = true;
+};
+
+async function resync() {
+  let latest;
+  try { latest = await fetch('/api/state').then((r) => r.json()); } catch { return; }
+  state.status = latest.status;
+  state.offset = latest.rules?.timezoneOffset || state.offset;
+  state.procedure = latest.rules?.procedure || {};
+  state.alwaysShown = latest.rules?.alwaysEscalate || [];
+  for (const inc of latest.incidents) {
+    const prev = state.incidents.get(inc.incident_id);
+    if (prev && prev.updated_at === inc.updated_at && prev.alarm_ids.length === inc.alarm_ids.length) continue;
+    state.incidents.set(inc.incident_id, inc);
+    reopenIfChanged(inc);
+    if (inc.classification === 'intrusion' && (!prev || prev.classification !== 'intrusion')) alertSound();
+  }
+  scheduleRender();
+}
+
 $('sound').addEventListener('click', () => {
   state.sound = !state.sound;
   $('sound').setAttribute('aria-pressed', String(state.sound));
@@ -92,7 +118,10 @@ function renderBar() {
   $('weather').textContent = w
     ? `Wind ${w.windKmh} km/h, gusts ${w.gustKmh} from ${compass(w.dirDeg)}${w.rainMmH ? ` · rain ${w.rainMmH} mm/h` : ''}`
     : 'No weather yet';
-  setFeed(s.connection?.connected, s.connection?.connected ? 'Live' : 'Reconnecting');
+  const age = s.lastMessageAgeMs;
+  if (!s.connection?.connected) setFeed(false, 'Reconnecting');
+  else if (age == null || age > STALE_FEED_MS) setFeed(false, age == null ? 'No data yet' : `No data for ${Math.round(age / 1000)}s`);
+  else setFeed(true, 'Live');
 }
 
 function setFeed(ok, text) {
