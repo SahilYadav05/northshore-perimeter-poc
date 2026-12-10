@@ -134,7 +134,7 @@ function card(inc, compact) {
       : [state.procedure.check];
     for (const step of steps.filter(Boolean)) li.append(el('p', `card-step${inc.classification === 'intrusion' ? ' serious' : ''}`, step));
   }
-  if (inc.detail?.reason) li.append(el('p', 'card-why', `Why: ${inc.detail.reason}`));
+  if (inc.detail?.reason && !inc.summary.includes(inc.detail.reason)) li.append(el('p', 'card-why', `Why: ${inc.detail.reason}`));
 
   const actions = el('div', 'card-actions');
   const show = el('button', '', 'Show on map');

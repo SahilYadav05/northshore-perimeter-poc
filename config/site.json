@@ -42,7 +42,7 @@
   },
 
   "camera": {
-    "readings": 4,
+    "readings": 6,
     "shareForLabel": 0.5,
     "pollIntervalMs": 300,
     "timeoutMs": 30000
@@ -63,7 +63,8 @@
   "alwaysEscalate": {
     "_comment": "Zones where every alarm reaches the operator, with no filtering for weather, patrols or animals. Anil, 10 Dec: an insurer condition since the cut.",
     "zones": ["Z19", "Z20", "Z21", "Z22", "Z23"],
-    "reason": "Tank-farm stretch: insurer requires every alarm here to be seen"
+    "reason": "Tank-farm stretch: insurer requires every alarm here to be seen",
+    "shortLabel": "tank-farm alarm"
   },
 
   "procedure": {

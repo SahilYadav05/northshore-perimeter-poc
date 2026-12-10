@@ -16,6 +16,16 @@ test('majority reports a person seen on most readings', () => {
   assert.equal(majority([r('person', 0.57), r('person', 0.57), r('none', 0.09)]).label, 'person');
 });
 
+test('a split person/animal vote is uncertain, not a person', () => {
+  const m = majority([r('person', 0.46), r('animal', 0.8), r('person', 0.48), r('animal', 0.75)]);
+  assert.equal(m.label, 'uncertain');
+});
+
+test('two stray person reads among four animal reads still count as animal', () => {
+  const m = majority([r('animal', 0.8), r('person', 0.47), r('animal', 0.85), r('animal', 0.7), r('person', 0.5), r('animal', 0.82)]);
+  assert.equal(m.label, 'animal');
+});
+
 test('majority falls back to none when nothing is seen consistently', () => {
   assert.equal(majority([r('none', 0.04), r('animal', 0.3), r('none', 0.05), r('none', 0.02)]).label, 'none');
 });
