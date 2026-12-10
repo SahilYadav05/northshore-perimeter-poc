@@ -54,13 +54,11 @@ events.addEventListener('rules', (e) => {
 });
 events.onerror = () => setFeed(false, 'View reconnecting');
 
-// Events sent while the page was disconnected are not replayed, so after every
-// reconnect load the server's current incidents and merge in what was missed.
-let streamOpened = false;
-events.onopen = () => {
-  if (streamOpened) resync();
-  streamOpened = true;
-};
+// Events sent while the page was not connected are not replayed: neither those
+// between the first /api/state load and the stream opening, nor those during a
+// reconnect. So every time the stream opens, load the current incidents and
+// merge in whatever was missed.
+events.onopen = () => resync();
 
 async function resync() {
   let latest;
@@ -69,9 +67,15 @@ async function resync() {
   state.offset = latest.rules?.timezoneOffset || state.offset;
   state.procedure = latest.rules?.procedure || {};
   state.alwaysShown = latest.rules?.alwaysEscalate || [];
+  // Take every incident as the server has it now. A class can change without the
+  // time or alarm count changing (a camera answer in the same feed second), so
+  // nothing is skipped as "unchanged". Only a version the page already has that
+  // is newer (a live update that overtook this request) is kept.
   for (const inc of latest.incidents) {
     const prev = state.incidents.get(inc.incident_id);
-    if (prev && prev.updated_at === inc.updated_at && prev.alarm_ids.length === inc.alarm_ids.length) continue;
+    const prevIsNewer = prev && (prev.updated_at > inc.updated_at
+      || (prev.updated_at === inc.updated_at && RANK[prev.classification] > RANK[inc.classification]));
+    if (prevIsNewer) continue;
     state.incidents.set(inc.incident_id, inc);
     reopenIfChanged(inc);
     if (inc.classification === 'intrusion' && (!prev || prev.classification !== 'intrusion')) alertSound();
