@@ -122,7 +122,10 @@ tools/                    recording, exploration, offline replay and rehearsal s
 
 ## Assumptions and limits
 
-- **Patrol tags.** A tag heard in the zone is treated as the explanation for a weak, single alarm. We asked Northshore to confirm this and have not had a yes or no. A burst still raises an intrusion even with a guard nearby.
+- **Patrol and nuisance alarms.** Anil confirmed that the operator does not need to see alarms from the patrol, the wind or the monkeys, as long as it really is them and a real intrusion cannot hide behind the wind. So only issued tags count as a patrol, and a burst still raises an intrusion with a guard nearby or in a gale.
+- **Other always-shown zones.** We asked whether any zones besides Z19–Z23 must always be shown and none were named.
+- **Zone 9** (the jetty corner) has no camera. Anil says one is on his list. The service reads the camera list at start-up, so once the camera API lists it, it is used with no code change.
+- **Monkeys** are permanent: the trees at Z14–Z16 are protected and cannot be cut.
 - **Weather station.** There is one, on the control-room roof, and wind at the fence may differ from the reading there.
 - **Thresholds** were tuned on seven nights of December data. The monsoon (June–September) will need re-tuning.
 - **Acknowledgements** are stored in the browser, not shared between screens.
