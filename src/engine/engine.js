@@ -86,7 +86,19 @@ export class Engine {
 
   /** Close every open episode (end of a replay) so final alarm lists are sent. */
   flush() {
+    this.#settlePending();
     for (const [key, ep] of this.episodes) this.#close(key, ep);
+  }
+
+  /**
+   * Classify alarms still inside their settle window. Feed time only moves when
+   * messages arrive, so once the feed ends or goes quiet they would otherwise
+   * wait for ever and never reach the operator or the sink.
+   */
+  #settlePending() {
+    const waiting = this.pending.filter((a) => !a.assigned).sort((x, y) => x.t - y.t);
+    this.pending = [];
+    for (const a of waiting) this.#assign(a);
   }
 
   /**
@@ -95,6 +107,7 @@ export class Engine {
    * (end of the night, or an outage) this makes sure the last alarm lists go out.
    */
   sendPending() {
+    this.#settlePending();
     for (const ep of this.episodes.values()) {
       if (ep.dirty && ep.incident) {
         ep.incident.public.updated_at = toSiteIso(this.now, this.offset);
