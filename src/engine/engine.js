@@ -264,6 +264,9 @@ export class Engine {
       return { classification: 'intrusion', cause: 'person', why: camNote };
     }
     if (label === 'animal' && !floor) return { classification: 'nuisance', cause: 'animal', why: camNote };
+    // The camera API can also report a vehicle. Nothing explains a vehicle at the
+    // fence at night, but it may be site traffic, so show it as a check.
+    if (label === 'vehicle') return { classification: 'operator_review', cause: 'unknown', why: `Vehicle at the fence. ${camNote}` };
     if (label === 'uncertain' && !ep.forced) {
       return { classification: 'operator_review', cause: 'unknown', why: `Camera cannot tell person from animal. ${camNote}` };
     }
