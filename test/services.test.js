@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CameraService, majority } from '../src/cameras/camera-service.js';
 import { IncidentSink } from '../src/sink/incident-sink.js';
+import { GatewayClient } from '../src/feed/gateway-client.js';
+import { WebSocketServer } from 'ws';
+import { once } from 'node:events';
 import { fixtureSite } from './fixtures.js';
 
 const r = (label, confidence) => ({ label, confidence });
@@ -87,4 +90,38 @@ test('sink retries failures and only delivers the newest version of an incident'
   assert.equal(delivered.at(-1).classification, 'intrusion');
   assert.ok(delivered.every((d) => d.incident_id === 'inc-1'));
   assert.equal(sink.stats.failed, 0);
+});
+
+test('sink retries a busy 429 but gives up at once on a rejected payload', async () => {
+  const replies = { 'inc-busy': [429, 200], 'inc-bad': [400, 200] };
+  const delivered = [];
+  const fetchImpl = async (url, opts) => {
+    const id = JSON.parse(opts.body).incident_id;
+    const status = replies[id].shift();
+    if (status === 200) delivered.push(id);
+    return { ok: status === 200, status, text: async () => '' };
+  };
+  const sink = new IncidentSink({ url: 'http://sink', fetchImpl, log: {} });
+  sink.send({ incident_id: 'inc-busy' });
+  sink.send({ incident_id: 'inc-bad' });
+  await sink.idle(5000);
+  assert.deepEqual(delivered, ['inc-busy']);
+  assert.equal(sink.stats.failed, 1);
+});
+
+test('gateway client reconnects when an open connection goes silent', async () => {
+  const server = new WebSocketServer({ port: 0 });
+  await once(server, 'listening');
+  let connections = 0;
+  server.on('connection', () => { connections++; }); // accept, then never send or close
+  const client = new GatewayClient(`ws://127.0.0.1:${server.address().port}/v1/stream`, { staleMs: 150, log: {} });
+  client.start();
+  try {
+    for (let i = 0; i < 60 && connections < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(connections >= 2, `expected a reconnect, saw ${connections} connection(s)`);
+  } finally {
+    client.stop();
+    for (const ws of server.clients) ws.terminate();
+    server.close();
+  }
 });

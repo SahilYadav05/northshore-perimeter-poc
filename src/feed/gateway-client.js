@@ -8,10 +8,14 @@ import WebSocket from 'ws';
 
 export class GatewayClient extends EventEmitter {
   /** @param {string} url full ws(s):// URL of the feed */
-  constructor(url, { maxRememberedIds = 20000, log = console } = {}) {
+  constructor(url, { maxRememberedIds = 20000, log = console, staleMs = 30000 } = {}) {
     super();
     this.url = url;
     this.log = log;
+    // A connection that stays open but delivers nothing (no messages, no pings)
+    // is dropped and reopened, so a stalled socket cannot silently end the night.
+    this.staleMs = staleMs;
+    this.lastActivityAt = 0;
     this.seen = new Set();
     this.seenOrder = [];
     this.maxRememberedIds = maxRememberedIds;
@@ -25,12 +29,22 @@ export class GatewayClient extends EventEmitter {
   start() {
     this.stopped = false;
     this.#connect();
+    clearInterval(this.watchdog);
+    this.watchdog = setInterval(() => this.#checkStale(), Math.min(5000, Math.max(50, this.staleMs / 2)));
+    this.watchdog.unref?.();
     return this;
   }
 
   stop() {
     this.stopped = true;
+    clearInterval(this.watchdog);
     this.ws?.terminate();
+  }
+
+  #checkStale() {
+    if (!this.connected || Date.now() - this.lastActivityAt <= this.staleMs) return;
+    this.log.warn?.(`[gateway] nothing received for ${Math.round((Date.now() - this.lastActivityAt) / 1000)}s, reconnecting`);
+    this.ws?.terminate(); // emits close (1006), which reconnects
   }
 
   /** Live stream resumes by itself; a history replay must be asked to resume from where we were. */
@@ -47,11 +61,15 @@ export class GatewayClient extends EventEmitter {
 
     ws.on('open', () => {
       this.connected = true;
+      this.lastActivityAt = Date.now();
       this.backoffMs = 100;
       this.emit('status', { connected: true, reconnects: this.reconnects });
     });
 
+    ws.on('ping', () => { this.lastActivityAt = Date.now(); });
+
     ws.on('message', (data) => {
+      this.lastActivityAt = Date.now();
       let envelope;
       try {
         envelope = JSON.parse(data.toString('utf8'));

@@ -50,8 +50,16 @@ export class Engine {
   /** Apply edited site rules from the next alarm on; incidents already raised keep their class. */
   setRules(rules) { this.rules = rules; }
 
+  /**
+   * The feed reconnected. The live stream resumes where the night is now, so
+   * feed time can jump past the gap; controller silence is measured from the
+   * first message after the reconnect, not across a gap we never saw.
+   */
+  feedResumed() { this.resumePending = true; }
+
   handle(e) {
     if (!Number.isFinite(e?.t)) return;
+    if (this.resumePending) { this.resumedAt = e.t; this.resumePending = false; }
     this.counts.messages++;
     this.now = Math.max(this.now, e.t);
     switch (e.kind) {
@@ -456,7 +464,8 @@ export class Engine {
   #checkControllerSilence(now) {
     const limit = sec(this.rules.health.heartbeatTimeoutSec);
     for (const [controller, hb] of this.state.lastHeartbeat) {
-      if (now - hb.t > limit) {
+      const since = Math.max(hb.t, this.resumedAt ?? -Infinity);
+      if (now - since > limit) {
         const zones = this.site.zoneIds.filter((z) => this.site.zones.get(z).controller === controller);
         this.#openFault(`ctrl:${controller}`, zones, `controller ${controller} has gone silent (no heartbeat for ${Math.round((now - hb.t) / 1000)}s)`, { id: hb.id, t: now });
       }

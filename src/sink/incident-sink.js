@@ -61,7 +61,9 @@ export class IncidentSink {
         }
         const text = await res.text().catch(() => '');
         this.stats.lastError = `HTTP ${res.status} ${text.slice(0, 200)}`;
-        if (res.status >= 400 && res.status < 500) break; // the payload itself is wrong; retrying won't help
+        // Other 4xx means the payload itself is wrong and retrying won't help;
+        // 408 and 429 mean "busy, try again later".
+        if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;
       } catch (err) {
         this.stats.lastError = err.message;
       }
