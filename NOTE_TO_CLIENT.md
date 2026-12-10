@@ -1,0 +1,53 @@
+# Fence alarms: proof of concept
+
+**To:** Anil Rao, Head of Security, Northshore Chemicals, Plant 2
+**From:** Sahil, Cidroy pre-sales · 11 December 2026
+
+## What it does
+
+The proof of concept reads every fence alarm, weather reading and patrol tag, decides which alarms your night operator needs to see, and turns the nearest camera to check. His screen shows the fence with only those alarms. Each one says why it was raised, names the nearest guard and gate, and gives your steps: radio the patrol pair or a gate guard, and for anything serious call the supervisor, you and the police. Every other alarm is still recorded with its cause.
+
+We replayed your seven recorded nights, 1–7 December, through it:
+
+- **Both real incidents reached the operator within 8 seconds of the first strong hit.** These were the cut at zone 24 on 2 December, which nobody responded to at the time, and the person at zone 12 on 6 December, during 60 km/h gusts.
+- **RESULTS_SUMMARY**
+- **The zone 3 failure on 1 December** was raised as a sensor fault, and cleared when the zone came back.
+
+## Your insurer's condition
+
+Every alarm on zones 19–23 reaches the operator, with no filtering, as your insurer requires. On these nights that added **6–14 alerts on a dry night and about 40 on the rain night of 5 December**. Each one is labelled with its likely cause, for example "probably a guard on patrol", so routine ones take seconds to clear. If the insurer would accept these alarms being labelled rather than hidden, it would be worth asking whether patrol and weather alarms there could be shown as a lower priority.
+
+## What is real and what is mocked
+
+**Real:**
+- the decision logic, the camera checks and the operator screen;
+- the formats of both fence controllers, the weather station, the patrol tags and the camera API, all as your systems send them;
+- it runs in one container with no internet access.
+
+**Mocked:**
+- everything was tested on Cidroy's simulated copy of your feeds, not on site;
+- no link to the PIDS panel itself;
+- acknowledgements are kept only in the browser;
+- thresholds were tuned on seven December nights only.
+
+## What a first phase needs from Northshore
+
+1. A small server on the site network that can reach the integration gateway and the cameras, and a contact in site IT.
+2. The manual for the east controller added last year. It does not follow the documented protocol.
+3. Two to four weeks of real alarm history and the guard-room log, to tune for your site, and again before the monsoon.
+4. A decision on whether a patrol tag in a zone is enough to hold back a weak, single alarm. We have assumed it is.
+5. An hour a week of the night operator's time during the trial.
+
+**Rough timeline: about six weeks.**
+- One week to install and connect.
+- Three weeks running alongside the current panel, so we can compare against the guard-room log without changing the operator's routine.
+- One week of training and go-live.
+- Then a monthly tuning review.
+
+## Risks
+
+- **A camera can miss a person.** In one replay of the zone 24 cut it saw nobody. A cutting or climbing pattern is never dismissed because the camera is empty. But a single, weak hit away from zones 19–23 with nothing on camera is held back.
+- **Zone 9 has no camera**, so it depends on the fence sensor alone.
+- **Rain and other seasons will behave differently** from December. That is why the trial runs alongside the current panel first.
+- **Someone carrying a guard's tag** would make a weak alarm look like a patrol.
+- **Controller A's clock is about three minutes slow.** We work around it, but it should be set from the network.
