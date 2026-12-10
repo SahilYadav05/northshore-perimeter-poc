@@ -9,4 +9,9 @@ services:
       PORT: ${PORT:-8080}
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
+    # Edit config/site.json on the host and the running service picks it up
+    # within a few seconds, no restart. Without this mount the copy baked into
+    # the image is used.
+    volumes:
+      - ./config:/app/config:ro
     restart: unless-stopped

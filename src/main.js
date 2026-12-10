@@ -1,6 +1,6 @@
 // Entry point: connect to the site gateway, classify alarms, point cameras,
 // send incidents and serve the control-room view.
-import { loadSettings, loadRules } from './config.js';
+import { loadSettings, loadRules, watchRules, changedSections, defaultRulesFile } from './config.js';
 import { buildSite } from './site.js';
 import { normalize } from './feed/normalize.js';
 import { GatewayClient } from './feed/gateway-client.js';
@@ -31,7 +31,8 @@ async function fetchJson(url) {
 
 async function main() {
   const settings = loadSettings();
-  const rules = loadRules();
+  const rulesFile = defaultRulesFile();
+  let rules = loadRules(rulesFile);
 
   const [geojson, cameraList] = await Promise.all([
     fetchJson(`${settings.sandboxUrl}/v1/site`),
@@ -80,11 +81,13 @@ async function main() {
     sink: { ...sink.stats, pending: sink.pending() },
   });
 
+  const publicRules = () => ({ timezoneOffset: rules.timezoneOffset, procedure: rules.procedure || {}, alwaysEscalate: rules.alwaysEscalate?.zones || [] });
+
   web = createWebServer({
     log,
     getState: () => ({
       site: { geojson: site.geojson, zoneIds: site.zoneIds, cameras: site.cameras },
-      rules: { timezoneOffset: rules.timezoneOffset, procedure: rules.procedure || {}, alwaysEscalate: rules.alwaysEscalate?.zones || [] },
+      rules: publicRules(),
       status: status(),
       incidents: [...engine.incidents.values()].map((x) => ({ ...x.public, detail: x.detail })),
     }),
@@ -96,6 +99,16 @@ async function main() {
   setInterval(() => {
     if (Date.now() - gateway.lastMessageAt > 5000) engine.sendPending();
   }, 2000);
+
+  // Site changes (a new always-shown zone, a new guard tag...) apply without a restart.
+  watchRules(rulesFile, (next) => {
+    const changed = changedSections(rules, next);
+    rules = next;
+    engine.setRules(next);
+    cameras.setRules(next);
+    web.broadcast('rules', publicRules());
+    log.info(`[rules] site rules reloaded${changed.length ? `: ${changed.join(', ')} changed` : ''}`);
+  }, { log });
 
   gateway.start();
   log.info(`[feed] connecting to ${settings.feedPath}`);

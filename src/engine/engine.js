@@ -47,6 +47,9 @@ export class Engine {
 
   get offset() { return this.rules.timezoneOffset || '+05:30'; }
 
+  /** Apply edited site rules from the next alarm on; incidents already raised keep their class. */
+  setRules(rules) { this.rules = rules; }
+
   handle(e) {
     if (!Number.isFinite(e?.t)) return;
     this.counts.messages++;
