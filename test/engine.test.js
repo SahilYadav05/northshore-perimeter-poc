@@ -184,6 +184,25 @@ test('throttled updates are sent when the feed goes quiet', async () => {
   assert.equal(lastPosted(), 2);
 });
 
+test('an alarm in the last seconds before the feed ends is still classified and sent', async () => {
+  // Z23 is a tank-farm zone (controller B, E-05): this alarm must reach the operator.
+  const atEnd = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  atEnd.feed(envWeather(s(0), 5, 10), envAlarmB(s(5), 'E-05', 0.2));
+  await flushMicrotasks();
+  assert.equal(atEnd.all().length, 0, 'still settling: nothing decided yet');
+  atEnd.engine.flush();
+  await flushMicrotasks();
+  assert.deepEqual(atEnd.facing().map((i) => [i.zones[0], i.classification]), [['Z23', 'operator_review']]);
+
+  // Same when the live feed just goes quiet instead of ending.
+  const quiet = harness({ camera: () => ({ label: 'none', confidence: 0.05 }) });
+  quiet.feed(envWeather(s(0), 5, 10), envAlarmB(s(5), 'E-05', 0.2));
+  quiet.engine.sendPending();
+  await flushMicrotasks();
+  assert.deepEqual(quiet.facing().map((i) => i.zones[0]), ['Z23']);
+  assert.ok(quiet.posts.some((p) => p.alarm_ids.length === 1), 'posted to the sink');
+});
+
 test('every alarm ends up in exactly one incident', async () => {
   const h = harness({ camera: () => ({ label: 'none', confidence: 0.04 }) });
   h.feed(envWeather(s(0), 35, 58));
