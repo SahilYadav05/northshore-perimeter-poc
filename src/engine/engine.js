@@ -61,7 +61,7 @@ export class Engine {
     if (!Number.isFinite(e?.t)) return;
     if (this.resumePending) { this.resumedAt = e.t; this.resumePending = false; }
     this.firstMessageAt ??= e.t;
-    this.lastMessageId = e.id;
+    if (e.kind !== 'alarm') this.lastNonAlarmId = e.id;
     this.counts.messages++;
     this.now = Math.max(this.now, e.t);
     switch (e.kind) {
@@ -337,7 +337,9 @@ export class Engine {
     if (ep.camera.state === 'pending') return;
     if (ep.camera.state === 'done' && this.now - ep.camera.at <= CAMERA_STALE_MS && !(ep.burst && ep.camera.result?.label !== 'person')) return;
     ep.camera = { ...ep.camera, state: 'pending', requestedAt: this.now };
-    Promise.resolve(this.cameras.request(ep.zone, { priority }))
+    // Readings must come from after the zone's first alarm. Camera timestamps are
+    // feed time to the whole second, so allow a few seconds either side.
+    Promise.resolve(this.cameras.request(ep.zone, { priority, notBefore: ep.firstT - sec(5) }))
       .catch(() => ({ status: 'error' }))
       .then((result) => {
         // A reading that comes back long after the zone's last alarm (a camera
@@ -386,6 +388,7 @@ export class Engine {
       nearestGuard: OPERATOR_FACING.has(pub.classification) ? this.#nearestGuard(ep.zone) : null,
     };
     ep.incident = { public: pub, detail };
+    this.#bump(ep.incident);
     this.incidents.set(pub.incident_id, ep.incident);
 
     if (material || this.now - ep.lastPostedAt >= UPDATE_THROTTLE_MS) this.#post(ep.incident, ep);
@@ -403,6 +406,7 @@ export class Engine {
         incident.public.summary = `${ep.zone}: alarms regrouped into a possible intrusion on ${ep.zone}; see that incident.`;
         incident.detail.alarmCount = 0;
       }
+      this.#bump(incident);
       ep.dirty = false;
       ep.lastPostedAt = this.now;
     }
@@ -461,6 +465,16 @@ export class Engine {
     return g && { tag: g.tag, zone: g.zone, zonesAway: g.zonesAway, heardAt: siteClock(g.t, this.offset) };
   }
 
+  /**
+   * Stamp an incident change with a number that only goes up. The time alone
+   * cannot order versions: alarms can be added within the same feed second.
+   * The control-room page uses it to keep the newest copy.
+   */
+  #bump(incident) {
+    this.version = (this.version || 0) + 1;
+    incident.detail.version = this.version;
+  }
+
   #nextId() {
     this.seq += 1;
     return `inc-${this.runId}-${String(this.seq).padStart(4, '0')}`;
@@ -493,7 +507,11 @@ export class Engine {
         const what = hb
           ? `controller ${controller} has gone silent (no heartbeat for ${Math.round((now - hb.t) / 1000)}s)`
           : `controller ${controller} has sent no heartbeat at all`;
-        this.#openFault(`ctrl:${controller}`, zones, what, { id: hb?.id ?? this.lastMessageId, t: now });
+        // The fault's evidence is the controller's last heartbeat or, if it never
+        // sent one, the latest non-alarm message. Never an alarm: each alarm
+        // belongs to exactly one incident.
+        const id = hb?.id ?? this.lastNonAlarmId;
+        if (id) this.#openFault(`ctrl:${controller}`, zones, what, { id, t: now });
       }
     }
   }
@@ -503,6 +521,7 @@ export class Engine {
     if (existing) {
       if (existing.public.alarm_ids.length < MAX_HEARTBEAT_IDS && !existing.public.alarm_ids.includes(msg.id)) {
         existing.public.alarm_ids.push(msg.id);
+        this.#bump(existing);
       }
       return;
     }
@@ -520,6 +539,7 @@ export class Engine {
       },
       detail: { reason: what, bucket: 'fault', operatorFacing: true, since: toSiteIso(this.now, this.offset), nearestGuard: this.#nearestGuard(zones[0]) },
     };
+    this.#bump(incident);
     this.faults.set(key, incident);
     this.incidents.set(incident.public.incident_id, incident);
     this.onIncident(incident.public, incident.detail);
@@ -534,6 +554,7 @@ export class Engine {
     if (!incident.public.alarm_ids.includes(msg.id)) incident.public.alarm_ids.push(msg.id);
     incident.public.summary = incident.public.summary.replace('Fence there is not being watched.', `Recovered at ${siteClock(this.now, this.offset)} after about ${mins} min.`);
     incident.detail.resolvedAt = toSiteIso(this.now, this.offset);
+    this.#bump(incident);
     this.onIncident(incident.public, incident.detail);
   }
 }
