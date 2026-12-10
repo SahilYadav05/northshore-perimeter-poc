@@ -40,4 +40,5 @@ Every alarm on zones 19–23 reaches the operator unfiltered. That added **6–1
 - **The monkeys at zones 14–16 are here to stay.** When camera C5 cannot tell them from a person at night, the operator still sees them.
 - **Rain and other seasons will behave differently** from December, which is why the trial runs alongside the current panel first.
 - **Someone carrying a guard's tag** would make a weak alarm look like a patrol. A cutting or climbing pattern is still raised.
+- **A zone switched off for maintenance** is a blind spot, so we show its alarms as checks. If they should be held back instead, it is a one-line setting.
 - **Controller A's clock is about three minutes slow.** We work around it, but it should be set from the network.
