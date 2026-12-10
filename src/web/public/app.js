@@ -44,6 +44,12 @@ events.addEventListener('incident', (e) => {
   scheduleRender();
 });
 events.addEventListener('status', (e) => { state.status = JSON.parse(e.data); scheduleRender(); });
+events.addEventListener('rules', (e) => {
+  const rules = JSON.parse(e.data);
+  state.offset = rules.timezoneOffset || state.offset;
+  state.procedure = rules.procedure || {};
+  scheduleRender();
+});
 events.onerror = () => setFeed(false, 'View reconnecting');
 
 $('sound').addEventListener('click', () => {

@@ -216,6 +216,20 @@ test('a person on camera in a tank-farm zone with no guard nearby is an intrusio
   assert.equal(h.facing()[0].classification, 'intrusion');
 });
 
+test('a zone added to the always-shown list while running applies to the next alarm', async () => {
+  const h = harness({ camera: () => ({ label: 'none', confidence: 0.04 }) });
+  h.feed(envAlarmA(s(0), 30, 12), envWeather(s(15), 5, 10));
+  await flushMicrotasks();
+  assert.equal(h.facing().length, 0, 'a weak hit is held back under the shipped rules');
+
+  const rules = structuredClone(loadRules());
+  rules.alwaysEscalate.zones.push('Z30');
+  h.engine.setRules(rules);
+  h.feed(envAlarmA(s(300), 30, 12), envWeather(s(315), 5, 10));
+  await flushMicrotasks();
+  assert.deepEqual(h.facing().map((i) => [i.zones[0], i.classification]), [['Z30', 'operator_review']]);
+});
+
 test('zones on the always-escalate list reach the operator even in a gale', async () => {
   const rules = loadRules();
   rules.alwaysEscalate.zones = ['Z11'];

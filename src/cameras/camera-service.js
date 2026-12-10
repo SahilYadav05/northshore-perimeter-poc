@@ -19,6 +19,8 @@ export class CameraService {
     this.cameras = new Map(site.cameras.map((c) => [c.id, { id: c.id, queue: [], running: null, zone: null, lastReading: null }]));
   }
 
+  setRules(rules) { this.rules = rules.camera; }
+
   /** @returns {Promise<object|null>} majority reading, or null when no camera covers the zone */
   request(zone, { priority = 1 } = {}) {
     const candidates = (this.site.camerasByZone.get(zone) || []).map((id) => this.cameras.get(id)).filter(Boolean);
