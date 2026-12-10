@@ -50,6 +50,35 @@ export class SiteState {
     return this.alarms.filter((a) => a.zone === zone && a.t >= from && a.t <= to).sort((a, b) => a.t - b.t);
   }
 
+  /**
+   * Closest patrol tag to `zone` along the fence, from reads in the last windowMs.
+   * @returns {{tag, zone, zonesAway, t}|null}
+   */
+  nearestGuard(zone, now, { windowMs = 180000, knownTags = null } = {}) {
+    const ids = this.site.zoneIds;
+    const target = ids.indexOf(zone);
+    if (target < 0) return null;
+    const lastSeen = new Map(); // tag -> {zone, t}
+    for (const [z, reads] of this.tags) {
+      for (const r of reads) {
+        if (r.t < now - windowMs || r.t > now) continue;
+        if (knownTags && !knownTags.includes(r.tag)) continue;
+        const prev = lastSeen.get(r.tag);
+        if (!prev || prev.t < r.t) lastSeen.set(r.tag, { zone: z, t: r.t });
+      }
+    }
+    let best = null;
+    for (const [tag, seen] of lastSeen) {
+      const i = ids.indexOf(seen.zone);
+      const d = Math.abs(i - target);
+      const zonesAway = Math.min(d, ids.length - d);
+      if (!best || zonesAway < best.zonesAway || (zonesAway === best.zonesAway && seen.t > best.t)) {
+        best = { tag, zone: seen.zone, zonesAway, t: seen.t };
+      }
+    }
+    return best;
+  }
+
   prune(now) {
     const cutoff = now - KEEP_MS;
     this.weather = this.weather.filter((w) => w.t >= cutoff);

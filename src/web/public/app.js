@@ -26,6 +26,7 @@ const zoneEls = new Map();
 const initial = await fetch('/api/state').then((r) => r.json());
 state.site = initial.site;
 state.offset = initial.rules?.timezoneOffset || state.offset;
+state.procedure = initial.rules?.procedure || {};
 state.status = initial.status;
 for (const inc of initial.incidents) { state.incidents.set(inc.incident_id, inc); state.seen.add(inc.incident_id); }
 drawMap();
@@ -126,6 +127,13 @@ function card(inc, compact) {
   top.append(left, el('div', 'card-time', `${inc.opened_at.slice(11, 19)} · ${n} ${inc.classification === 'sensor_fault' ? 'msgs' : n === 1 ? 'alarm' : 'alarms'}`));
 
   li.append(top, el('p', 'card-summary', inc.summary));
+  if (!compact) {
+    li.append(guardLine(inc.detail?.nearestGuard, nearestGate(inc.zones[0])));
+    const steps = inc.classification === 'intrusion'
+      ? [state.procedure.check, state.procedure.serious]
+      : [state.procedure.check];
+    for (const step of steps.filter(Boolean)) li.append(el('p', `card-step${inc.classification === 'intrusion' ? ' serious' : ''}`, step));
+  }
   if (inc.detail?.reason) li.append(el('p', 'card-why', `Why: ${inc.detail.reason}`));
 
   const actions = el('div', 'card-actions');
@@ -145,6 +153,25 @@ function card(inc, compact) {
   li.append(actions);
   li.addEventListener('mouseenter', () => { state.focus = inc.zones; renderMapState(); });
   return li;
+}
+
+function guardLine(g, gate) {
+  const gateText = gate ? ` Nearest gate: ${gate}.` : '';
+  if (!g) return el('p', 'card-guard none', `No patrol guard heard on the fence in the last 3 minutes.${gateText}`);
+  const where = g.zonesAway === 0 ? `at ${g.zone}` : `at ${g.zone}, ${g.zonesAway} zone${g.zonesAway === 1 ? '' : 's'} away`;
+  return el('p', 'card-guard', `Nearest guard: ${g.tag} ${where} (heard ${g.heardAt}).${gateText}`);
+}
+
+/** Name of the gate closest to the middle of a zone, measured on the map. */
+function nearestGate(zone) {
+  const z = zoneEls.get(zone);
+  if (!z || !state.gates?.length) return null;
+  let best = null;
+  for (const g of state.gates) {
+    const d = Math.hypot(g.x - z.mid[0], g.y - z.mid[1]);
+    if (!best || d < best.d) best = { name: g.name, d };
+  }
+  return best?.name ?? null;
 }
 
 function renderHeld() {
@@ -227,8 +254,10 @@ function drawMap() {
     zoneEls.set(z, { path, label, mid });
   }
 
+  state.gates = [];
   for (const f of gj.features.filter((x) => x.properties.kind === 'gate')) {
     const [x, y] = projection(f.geometry.coordinates);
+    state.gates.push({ name: f.properties.name, x, y });
     overlay.append(node('rect', { class: 'gate', x: x - 8, y: y - 8, width: 16, height: 16 }));
     const out = outward([x, y], projection(centroid), -34);
     overlay.append(text('gate-label', out[0], out[1], f.properties.name, 'middle'));

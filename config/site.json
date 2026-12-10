@@ -27,7 +27,9 @@
   "patrol": {
     "_comment": "An alarm is put down to a patrol when a guard tag is heard in that zone (or a neighbour) around the same time.",
     "sameZoneWindowSec": 60,
-    "adjacentZoneWindowSec": 30
+    "adjacentZoneWindowSec": 30,
+    "_knownTags": "Issued patrol tags (Anil, 10 Dec): guards G-01 to G-08, supervisor S-01. Any other tag never explains an alarm.",
+    "knownTags": ["G-01", "G-02", "G-03", "G-04", "G-05", "G-06", "G-07", "G-08", "S-01"]
   },
 
   "weather": {
@@ -59,7 +61,14 @@
   },
 
   "alwaysEscalate": {
-    "_comment": "Zones where any alarm reaches the operator regardless of weather or patrols. Filled in from the client's site rules.",
-    "zones": []
+    "_comment": "Zones where every alarm reaches the operator, with no filtering for weather, patrols or animals. Anil, 10 Dec: an insurer condition since the cut.",
+    "zones": ["Z19", "Z20", "Z21", "Z22", "Z23"],
+    "reason": "Tank-farm stretch: insurer requires every alarm here to be seen"
+  },
+
+  "procedure": {
+    "_comment": "What the operator is expected to do (Anil, 10 Dec). Shown on alerts.",
+    "check": "Radio the patrol pair or a gate guard to go and check.",
+    "serious": "Serious: call the shift supervisor, Anil Rao and the police."
   }
 }
