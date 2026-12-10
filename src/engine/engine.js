@@ -237,6 +237,9 @@ export class Engine {
     const camNote = this.#cameraNote(ep, covered);
     if (label === 'person') return { classification: 'intrusion', cause: 'person', why: camNote };
     if (label === 'animal' && !floor) return { classification: 'nuisance', cause: 'animal', why: camNote };
+    if (label === 'uncertain' && !ep.forced) {
+      return { classification: 'operator_review', cause: 'unknown', why: `Camera cannot tell person from animal. ${camNote}` };
+    }
 
     if (ep.forced && !ep.early) {
       // Always shown, but say what it most likely is so the operator can judge it fast.
@@ -268,6 +271,9 @@ export class Engine {
     const r = cam.result;
     if (r.status && r.status !== 'ok') return r.status === 'unavailable' ? 'Camera unavailable.' : `Camera ${r.camera ?? ''} gave no reading (${r.status}).`.replace('  ', ' ');
     if (r.label === 'none') return `Camera ${r.camera} sees nobody${ep.burst ? ', so check the fence in person' : ''}.`;
+    if (r.label === 'uncertain') {
+      return `Camera ${r.camera} unsure: person on ${r.counts?.person ?? '?'} and animal on ${r.counts?.animal ?? '?'} of ${r.readings} readings.`;
+    }
     return `Camera ${r.camera}: ${r.label} (${r.confidence.toFixed(2)}).`;
   }
 
@@ -350,7 +356,8 @@ export class Engine {
 
   #cameraField(ep) {
     const r = ep.camera.state === 'done' ? ep.camera.result : null;
-    if (!r || !r.camera || (r.status && r.status !== 'ok')) return null;
+    // The incident format allows person, animal, vehicle or none; a split vote is described in the summary instead.
+    if (!r || !r.camera || (r.status && r.status !== 'ok') || r.label === 'uncertain') return null;
     return { id: r.camera, label: r.label, confidence: Number(r.confidence.toFixed(2)) };
   }
 
@@ -359,13 +366,19 @@ export class Engine {
     const hits = `${n} alarm${n === 1 ? '' : 's'}`;
     const at = siteClock(ep.firstT, this.offset);
     const r = ep.camera.state === 'done' ? ep.camera.result : null;
-    const seen = r?.camera && r.label && r.label !== 'none' ? ` ${r.label} on camera ${r.camera}` : '';
+    const seen = r?.camera && ['person', 'animal', 'vehicle'].includes(r.label) ? ` ${r.label} on camera ${r.camera}` : '';
     switch (d.classification) {
       case 'intrusion':
         if (ep.burst) return `Possible intrusion at ${ep.zone} from ${at}: ${ep.burst.alarms.length} strong hits in quick succession${seen ? ',' + seen : r?.label === 'none' ? `, camera ${r.camera} sees nobody, check the fence` : ''}.`;
         return `Intrusion at ${ep.zone} from ${at}:${seen || ' person on camera'} (${hits}).`;
-      case 'operator_review':
+      case 'operator_review': {
+        if (ep.forced && !ep.early) {
+          const likely = { patrol: 'probably a guard on patrol', weather: 'probably weather', animal: 'probably an animal' }[d.cause] || 'no obvious cause';
+          const label = this.rules.alwaysEscalate.shortLabel || 'always-shown zone';
+          return `Check ${ep.zone} from ${at}: ${label}, always shown (${hits}); ${likely}.`;
+        }
         return `Check ${ep.zone} from ${at}: ${d.why}`.trim();
+      }
       default: {
         const what = { patrol: 'guard patrol', weather: 'weather', animal: 'animal', unknown: 'unexplained weak hit' }[d.cause] || d.cause;
         return `${ep.zone} from ${at}: ${what} (${hits}), not raised.`;

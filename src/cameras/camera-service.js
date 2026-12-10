@@ -116,19 +116,34 @@ export class CameraService {
   }
 }
 
-/** Label seen in at least `share` of readings, with its mean confidence; otherwise 'none'. */
+/**
+ * Turns several readings into one verdict.
+ * - A label seen in at least `share` of readings wins, with its mean confidence.
+ * - If the camera saw both a person and an animal, one must outnumber the other
+ *   at least two to one to win; otherwise the verdict is 'uncertain'. Tree-line
+ *   monkeys read as a person about one time in seven (at ~0.5), so a split vote
+ *   must not become an intrusion on its own.
+ * - Otherwise 'none'.
+ */
 export function majority(readings, share = 0.5) {
   const counts = {};
   for (const r of readings) (counts[r.label] ||= []).push(r.confidence);
+  const n = readings.length;
+  const person = counts.person?.length || 0;
+  const animal = counts.animal?.length || 0;
+  const result = (label, confs) => ({ label, confidence: confs.length ? mean(confs) : 0, readings: n, counts: tally(counts) });
+
+  if (person && animal) {
+    if (animal >= 2 * person) return result('animal', counts.animal);
+    if (person >= 2 * animal && person / n >= share) return result('person', counts.person);
+    return result('uncertain', [...counts.person, ...counts.animal]);
+  }
+
   const best = LABELS
     .map((label) => ({ label, confs: counts[label] || [] }))
     .sort((a, b) => b.confs.length - a.confs.length)[0];
-  const n = readings.length;
-  if (best && best.confs.length / n >= share) {
-    return { label: best.label, confidence: mean(best.confs), readings: n, counts: tally(counts) };
-  }
-  const none = counts.none || [];
-  return { label: 'none', confidence: none.length ? mean(none) : 0, readings: n, counts: tally(counts) };
+  if (best && best.confs.length / n >= share) return result(best.label, best.confs);
+  return result('none', counts.none || []);
 }
 
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;

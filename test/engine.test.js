@@ -99,6 +99,16 @@ test('an unexplained hit is checked on camera: animal is held back, person is ra
   assert.equal(person.facing()[0].cause, 'person');
 });
 
+test('an unsure camera sends the alarm to the operator as a check, never an intrusion', async () => {
+  const h = harness({ camera: () => ({ label: 'uncertain', confidence: 0.6, counts: { person: 2, animal: 2 }, readings: 4 }) });
+  h.feed(envAlarmA(s(0), 15, 75), envWeather(s(15), 5, 10));
+  await flushMicrotasks();
+  const inc = h.facing()[0];
+  assert.equal(inc.classification, 'operator_review');
+  assert.equal(inc.camera, undefined, 'uncertain is not a valid camera label for the sink');
+  assert.match(inc.detail.reason, /unsure/);
+});
+
 test('a single weak unexplained hit with nothing on camera is not raised', async () => {
   const h = harness({ camera: () => ({ label: 'none', confidence: 0.04 }) });
   h.feed(envAlarmA(s(0), 30, 12), envWeather(s(15), 5, 10));
