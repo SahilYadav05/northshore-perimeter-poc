@@ -235,7 +235,16 @@ export class Engine {
 
     const label = ep.camera.state === 'done' ? ep.camera.result?.label : null;
     const camNote = this.#cameraNote(ep, covered);
-    if (label === 'person') return { classification: 'intrusion', cause: 'person', why: camNote };
+    if (label === 'person') {
+      // On always-shown zones every alarm gets a camera check, including the
+      // patrol walking past. A person on camera where an issued tag is being
+      // heard is almost certainly the guard: show it, but as a check.
+      if (ep.forced && !ep.early && ep.likely?.cause === 'patrol') {
+        const rule = this.rules.alwaysEscalate.reason || `${ep.zone} is on the always-escalate list`;
+        return { classification: 'operator_review', cause: 'patrol', why: `${rule}. Likely: ${ep.likely.reason}, so the person on camera is probably the guard. ${camNote}` };
+      }
+      return { classification: 'intrusion', cause: 'person', why: camNote };
+    }
     if (label === 'animal' && !floor) return { classification: 'nuisance', cause: 'animal', why: camNote };
     if (label === 'uncertain' && !ep.forced) {
       return { classification: 'operator_review', cause: 'unknown', why: `Camera cannot tell person from animal. ${camNote}` };
