@@ -57,7 +57,8 @@
 
   "health": {
     "heartbeatTimeoutSec": 35,
-    "disabledZoneAlarms": "nuisance"
+    "_disabledZoneAlarms": "Our assumption (not confirmed by Northshore): a zone disabled for maintenance is a blind spot, so an alarm from it is shown as a check. Set to 'nuisance' to hold them back.",
+    "disabledZoneAlarms": "operator_review"
   },
 
   "alwaysEscalate": {

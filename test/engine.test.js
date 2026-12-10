@@ -144,6 +144,14 @@ test('a zone that stops responding is a sensor fault, updated when it recovers',
   assert.match(h.facing()[0].summary, /Recovered/);
 });
 
+test('an alarm from a zone disabled for maintenance is shown as a check', () => {
+  const h = harness();
+  h.feed(envHeartbeatA(s(0), { 5: 'DISABLED' }), envAlarmA(s(5), 5, 30), envWeather(s(30), 5, 10));
+  const inc = h.facing()[0];
+  assert.equal(inc?.classification, 'operator_review');
+  assert.match(inc.summary, /disabled for maintenance/);
+});
+
 test('a controller that goes silent is a sensor fault covering all its zones', () => {
   const h = harness();
   h.feed(envHeartbeatA(s(0), { 1: 'OK' }), envWeather(s(60), 5, 10));
