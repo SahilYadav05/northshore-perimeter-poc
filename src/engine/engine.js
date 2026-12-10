@@ -60,6 +60,7 @@ export class Engine {
   handle(e) {
     if (!Number.isFinite(e?.t)) return;
     if (this.resumePending) { this.resumedAt = e.t; this.resumePending = false; }
+    this.lastMessageId = e.id;
     this.counts.messages++;
     this.now = Math.max(this.now, e.t);
     switch (e.kind) {
@@ -385,6 +386,12 @@ export class Engine {
     if (ep) {
       // Refresh alarm list in case alarms moved to another episode since the last decision.
       incident.public.alarm_ids = ep.alarms.map((a) => a.id);
+      if (!ep.alarms.length) {
+        // Every alarm was regrouped into a possible intrusion on this zone: say so,
+        // rather than keep a summary that counts alarms this record no longer has.
+        incident.public.summary = `${ep.zone}: alarms regrouped into a possible intrusion on ${ep.zone}; see that incident.`;
+        incident.detail.alarmCount = 0;
+      }
       ep.dirty = false;
       ep.lastPostedAt = this.now;
     }
@@ -451,6 +458,7 @@ export class Engine {
   // ---------------------------------------------------------------- health
 
   #onHeartbeat(e) {
+    this.firstHeartbeatAt ??= e.t;
     this.state.lastHeartbeat.set(e.controller, { t: e.t, id: e.id });
     this.#resolveFault(`ctrl:${e.controller}`, e);
 
@@ -462,12 +470,20 @@ export class Engine {
   }
 
   #checkControllerSilence(now) {
+    // Once heartbeats are flowing, every controller on the site map must send
+    // them, including one that has been silent since the start of the night.
+    if (this.firstHeartbeatAt === undefined) return;
     const limit = sec(this.rules.health.heartbeatTimeoutSec);
-    for (const [controller, hb] of this.state.lastHeartbeat) {
-      const since = Math.max(hb.t, this.resumedAt ?? -Infinity);
+    const controllers = [...new Set(this.site.zoneIds.map((z) => this.site.zones.get(z).controller))];
+    for (const controller of controllers) {
+      const hb = this.state.lastHeartbeat.get(controller);
+      const since = Math.max(hb?.t ?? this.firstHeartbeatAt, this.resumedAt ?? -Infinity);
       if (now - since > limit) {
         const zones = this.site.zoneIds.filter((z) => this.site.zones.get(z).controller === controller);
-        this.#openFault(`ctrl:${controller}`, zones, `controller ${controller} has gone silent (no heartbeat for ${Math.round((now - hb.t) / 1000)}s)`, { id: hb.id, t: now });
+        const what = hb
+          ? `controller ${controller} has gone silent (no heartbeat for ${Math.round((now - hb.t) / 1000)}s)`
+          : `controller ${controller} has sent no heartbeat at all`;
+        this.#openFault(`ctrl:${controller}`, zones, what, { id: hb?.id ?? this.lastMessageId, t: now });
       }
     }
   }

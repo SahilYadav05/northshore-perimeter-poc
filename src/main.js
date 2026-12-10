@@ -76,6 +76,8 @@ async function main() {
   const status = () => ({
     now: engine.now,
     connection,
+    // Wall-clock age of the last site message: an open socket is not the same as data arriving.
+    lastMessageAgeMs: gateway.lastMessageAt ? Date.now() - gateway.lastMessageAt : null,
     weather: engine.state.weatherAt(engine.now),
     zoneHealth: Object.fromEntries(engine.state.zoneHealth),
     guards: recentGuards(engine),
